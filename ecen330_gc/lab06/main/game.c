@@ -16,6 +16,8 @@
 #include "missileLaunch.h"
 
 // M2: Define stats constants
+#define SIZE_OF_STATS_BUFFER 50
+#define VOLUME_50_PERCENT 50
 
 // All missiles
 missile_t missiles[CONFIG_MAX_TOTAL_MISSILES];
@@ -27,6 +29,8 @@ missile_t *plane_missile = missiles+CONFIG_MAX_ENEMY_MISSILES+
 									CONFIG_MAX_PLAYER_MISSILES;
 
 // M2: Declare stats variables
+uint16_t shots;
+uint16_t impacted;
 
 
 // Initialize the game control logic.
@@ -41,8 +45,11 @@ void game_init(void)
 	plane_init(plane_missile);
 
 	// M2: Initialize stats
+	shots = 0;
+	impacted = 0;
 
 	// M2: Set sound volume
+	sound_set_volume(VOLUME_50_PERCENT);
 }
 
 // Update the game control logic.
@@ -63,18 +70,66 @@ void game_tick(void)
 		if (missile_is_idle(enemy_missiles+i))
 			missile_launch_enemy(enemy_missiles+i);
 
-	// M1: Relaunch idle player missiles, !!! remove after Milestone 1 !!!
-	for (uint32_t i = 0; i < CONFIG_MAX_PLAYER_MISSILES; i++)
-		if (missile_is_idle(player_missiles+i))
-			missile_launch_player(player_missiles+i, rand()%LCD_W, rand()%LCD_H);
-
 	// M2: Check for button press. If so, launch a free player missile.
+	if (!pin_get_level(HW_BTN_A)) {
+		for (uint32_t i = 0; i < CONFIG_MAX_PLAYER_MISSILES; i++){
+			if (missile_is_idle(player_missiles+i)){
+				coord_t x;
+				coord_t y;
+				cursor_get_pos(&x, &y);
+				missile_launch_player(player_missiles+i, x, y);
+				shots++;
+				sound_start(missileLaunch, sizeof(missileLaunch), 0);
+				break;
+			}
+		}
+	}
 
 	// M2: Check for moving non-player missile collision with an explosion.
+	for (uint32_t i = 0; i < CONFIG_MAX_TOTAL_MISSILES; i++){
+		if (missile_get_type(enemy_missiles+i) == MISSILE_TYPE_PLAYER){
+			continue;
+		} else {
+			if (missile_is_moving(enemy_missiles+i)){
+				coord_t x;
+				coord_t y;
+				missile_get_pos(enemy_missiles+i, &x, &y);
+				for (uint32_t j = 0; j < CONFIG_MAX_TOTAL_MISSILES; j++){
+					if (missile_is_exploding(enemy_missiles+j) && missile_is_colliding(enemy_missiles+j, x, y)){
+						missile_explode(enemy_missiles+i);
+						break;
+					}
+				}		
+			}
+		}
+	}
 
 	// M2: Check for flying plane collision with an explosion.
+	if (plane_is_flying()){
+		coord_t x;
+		coord_t y;
+		plane_get_pos(&x, &y);
+		for (uint32_t j = 0; j < CONFIG_MAX_TOTAL_MISSILES; j++){
+			if (missile_is_exploding(enemy_missiles+j) && missile_is_colliding(enemy_missiles+j, x, y)){
+				plane_explode();
+				break;
+			}
+		}	
+	}
 
 	// M2: Count non-player impacted missiles
+	for (uint32_t i = 0; i < CONFIG_MAX_TOTAL_MISSILES; i++){
+		if (missile_get_type(enemy_missiles+i) == MISSILE_TYPE_PLAYER){
+			continue;
+		} else {
+			if (missile_is_impacted(enemy_missiles+i)){
+				impacted++;
+			}
+		}
+	}
 
 	// M2: Draw stats
+	char stats_buf[SIZE_OF_STATS_BUFFER];
+	sprintf(stats_buf, "Shots %d | Impacted %d", shots, impacted);
+	lcd_drawString(0, 0, stats_buf, CONFIG_COLOR_STATUS);
 }

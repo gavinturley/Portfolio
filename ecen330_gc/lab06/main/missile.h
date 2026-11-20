@@ -36,6 +36,9 @@ typedef struct {
 	// The total length of the flight path from origin to destination x,y.
 	float total_length;
 
+	// Color of missile
+	color_t color;
+
 	// Tracks the current x,y of missile.
 	coord_t x_current;
 	coord_t y_current;
@@ -60,7 +63,11 @@ typedef struct {
 
 // Initialize the missile as an idle missile. When initialized to the idle
 // state, a missile doesn't appear nor does it move. The launch flag should
-// also be set to false. Other missile_t members will be set up at launch.
+// also be set to    // Set x,y origin to random place near the top
+    // of the screen (top quarter? – you choose!)
+    // Set x,y destination to random location along
+    // the bottom of the screen
+    // Finalize launch setupfalse. Other missile_t members will be set up at launch.
 void missile_init(missile_t *missile);
 
 // Launch the missile as a player missile. This function takes an (x, y)
