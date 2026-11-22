@@ -20,21 +20,20 @@ static const int8_t KNOCKBACK_OFFSET[] = {0, 6, 11, 15, 18, 20, 21, 21, 20, 18, 
 static const int8_t KNOCKOUT_OFFSET[] = {0, 6, 11, 15, 18, 20, 21, 21, 20, 18, 15, 11, 6, 0};
 #define KNOCKOUT_LEN (sizeof(KNOCKOUT_OFFSET)/sizeof(KNOCKOUT_OFFSET[0]))
 
-
 typedef enum {
     standing_st,
     running_st,
     jumping_st,
     knocked_back_st,
     knocked_out_st,
-    laying_down_on_the_ground_st
+    downed_st
 } player_movement_state_t;
 
 typedef enum {
     idle_st,
-    punching_wind_up_st,
-    punching_active_st,
-    punching_recovery_st
+    punch_extending_st,
+    punch_active_st,
+    punch_retracting_st
     // I only have two easily accessible buttons, try to add blocking later
     //blocking_st
 } player_fighting_state_t;
@@ -51,16 +50,12 @@ void player_init(player_t *player, player_num_t player_number){
     player->knockback = false;
     player->knocked_out = false;
     player->color = (player_number == player_1) ? CONFIG_COLOR_PLAYER_1 : CONFIG_COLOR_PLAYER_2;
-    player->facingRight = (player_number == player_1) ? true : false;
+    player->direction = (player_number == player_1) ? 1 : -1;
     player->health = CONFIG_PLAYER_HEALTH;
+    player->moving = false;
 }
 
 /******************** Player Control & Tick Functions ********************/
-
-/* Resets tick to zero */
-static void player_reset_tick(player_t *player, uint8_t state) {
-    player->state = 0;
-}
 
 /* Sets knockout bool true */
 void player_knock_me_out(player_t *player){
@@ -72,21 +67,41 @@ void player_knock_me_back(player_t *player) {
     player->knockback = true;
 }
 
+void player_check_movement(player_t *player) {
+    joy_get_displacement(&player->dcx, &player->dcy);
+    if (!player->dcx){
+        player->moving = false;
+    }
+
+    if (player->dcx > 0){
+        player->direction = 1;
+    } else {
+        player->direction = -1;
+    }
+    player->moving = true;
+}
+
+bool player_check_knocked(player_t *player) {
+    if (player->knocked_out){ 
+        player->movementState = knocked_out_st;
+        player->fightingState = idle_st; 
+        player->knocked_out_tick = 0;
+        return true;
+    } else if (player->knockback) { 
+        player->movementState = knocked_back_st;
+        player->fightingState = idle_st; 
+        player->knockback_tick = 0;
+        return true;
+    }
+    return false;
+}
+
 /* Tick the state machine for a player. */
 void player_movement_tick(player_t *player){
-    int32_t dcx;
-    int32_t dcy;
-
     /* Transitions logic */
     switch(player->movementState){
         case standing_st:
-            if (player->knocked_out){
-                player->movementState = knocked_out_st;
-                player->knocked_out_tick = 0;
-                break;
-            } else if (player->knockback){
-                player->movementState = knocked_back_st;
-                player->knockback_tick = 0;
+            if (player_check_knocked(player)){
                 break;
             }
 
@@ -95,35 +110,19 @@ void player_movement_tick(player_t *player){
                 player->jump_tick = 0;
             }
 
-            joy_get_displacement(&dcx, &dcy);
-            if (dcx) {
-                if (dcx > 0){
-                    player->facingRight = true;
-                } else {
-                    player->facingRight = false;
-                }
-                
-                if (player->movementState != jumping_st){
-                    player->movementState = running_st;
-                }
+            player_check_movement(player);
+            if (player->moving) {
+                player->movementState = (player->movementState == jumping_st) ? jumping_st : running_st;
             }
             break;
         case running_st:
-            if (player->knocked_out){
-                player->movementState = knocked_out_st;
-                player->fightingState = idle_st;
-                player->knocked_out_tick = 0;
-                break;
-            } else if (player->knockback){
-                player->movementState = knocked_back_st;
-                player->fightingState = idle_st;
-                player->knockback_tick = 0;
+            if (player_check_knocked(player)){
                 break;
             }
             
-            joy_get_displacement(&dcx, &dcy);
-            if (!dcx){
-                player->movementState = standing_st;
+            player_check_movement(player);
+            if (!player->moving){
+                player->movementState = idle_st;
             }
 
             if (!pin_get_level(HW_BTN_A)){
@@ -132,17 +131,11 @@ void player_movement_tick(player_t *player){
             }
             break;
         case jumping_st:
-            if (player->knocked_out){
-                player->movementState = knocked_out_st;
-                player->fightingState = idle_st;
-                player->knocked_out_tick = 0;
-                break;
-            } else if (player->knockback){
-                player->movementState = knocked_back_st;
-                player->fightingState = idle_st;
-                player->knockback_tick = 0;
+            if (player_check_knocked(player)){
                 break;
             }
+
+            player_check_movement(player);
 
             if (player->jump_tick >= JUMP_LEN) {
                 player->movementState = standing_st;
@@ -151,19 +144,19 @@ void player_movement_tick(player_t *player){
             break;
         case knocked_back_st:
             // Invincibility frames, cant get knocked back or knocked out while being knocked back
-            if (player->knockback_tick >= KNOCKOUT_LEN) {
+            if (player->knockback_tick >= KNOCKBACK_LEN) {
                 player->movementState = standing_st;
                 player->y_current = GROUND_Y;
                 player->knockback = false;
             }
             break;
         case knocked_out_st:
-            if (player->knockback_tick >= KNOCKOUT_LEN) {
-                player->movementState = laying_down_on_the_ground_st;
+            if (player->knocked_out_tick >= KNOCKOUT_LEN) {
+                player->movementState = downed_st;
                 player->y_current = GROUND_Y;
             }
             break;
-        case laying_down_on_the_ground_st:
+        case downed_st:
             break;
         default:
             player->movementState = standing_st;
@@ -175,15 +168,19 @@ void player_movement_tick(player_t *player){
         case standing_st:
             break;
         case running_st:
+            player->x_current += (player->direction * CONFIG_PLAYER_DISTANCE_PER_TICK);
             break;
         case jumping_st:
             player->y_current = GROUND_Y - JUMP_OFFSET[player->jump_tick++];
+            if (player->moving) {
+                player->x_current += (player->direction * CONFIG_PLAYER_DISTANCE_PER_TICK);
+            }
             break;
         case knocked_back_st:
             player->y_current = GROUND_Y - KNOCKBACK_OFFSET[player->knockback_tick++];
             break;
         case knocked_out_st:
-            player->y_current = GROUND_Y - KNOCKBACK_OFFSET[player->knocked_out_tick++];
+            player->y_current = GROUND_Y - KNOCKOUT_OFFSET[player->knocked_out_tick++];
             break;
         default:
             break;
@@ -199,17 +196,40 @@ void player_fighting_tick(player_t *player){
             }
 
             if (!pin_get_level(HW_BTN_B)) {
-                player->fightingState = punching_wind_up_st;
+                player->fightingState = punch_extending_st;
+                player->punch_offset = 0;
             }
             break;
-        case punching_wind_up_st:
-            
+        case punch_extending_st:
+            if (player->knocked_out || player->knockback) {
+                player->fightingState = idle_st;
+            }
+
+            if (player->punch_offset >= CONFIG_PLAYER_PUNCH_MAX_DISTANCE){
+                player->fightingState = punch_active_st;
+                player->punch_tick = 0;
+            }
             break;
-        case punching_active_st:
+        case punch_active_st:
+            if (player->knocked_out || player->knockback) {
+                player->fightingState = idle_st;
+            }
+
+            if (player->punch_tick >= CONFIG_PUNCH_ACTIVE_TIME_TICKS){
+                player->fightingState = punch_retracting_st;
+            }
             break;
-        case punching_recovery_st:
+        case punch_retracting_st:
+            if (player->knocked_out || player->knockback) {
+                player->fightingState = idle_st;
+            }
+
+            if (player->punch_offset <= 0) {
+                player->fightingState = idle_st;
+            }
             break;
         default:
+            player->fightingState = idle_st;
             break;
     }
 
@@ -217,11 +237,17 @@ void player_fighting_tick(player_t *player){
     switch(player->fightingState){
         case idle_st:
             break;
-        case  punching_wind_up_st:
+        case  punch_extending_st:
+            player->punch_offset += (player->direction * CONFIG_PLAYER_PUNCH_DISTANCE_PER_TICK);
+            lcd_drawRect(player->x_current, CONFIG_PLAYER_PUNCH_Y, abs(player->punch_offset - player->x_current), CONFIG_PLAYER_PUNCH_HITBOX_HEIGHT, CONFIG_COLOR_DEBUG_THROWING_PUNCH_HITBOX);
             break;
-        case punching_active_st:
+        case punch_active_st:
+            player->punch_tick++;
+            lcd_drawRect(player->punch_offset, CONFIG_PLAYER_PUNCH_Y, CONFIG_PLAYER_PUNCH_HITBOX_WIDTH, CONFIG_PLAYER_PUNCH_HITBOX_HEIGHT, CONFIG_COLOR_DEBUG_ACTIVE_PUNCH_HITBOX);
             break;
-        case punching_recovery_st:
+        case punch_retracting_st:
+            player->punch_offset -= (player->direction * CONFIG_PLAYER_PUNCH_DISTANCE_PER_TICK);
+            lcd_drawRect(player->x_current, CONFIG_PLAYER_PUNCH_Y, abs(player->punch_offset - player->x_current), CONFIG_PLAYER_PUNCH_HITBOX_HEIGHT, CONFIG_COLOR_DEBUG_THROWING_PUNCH_HITBOX);
             break;
         default:
             break;

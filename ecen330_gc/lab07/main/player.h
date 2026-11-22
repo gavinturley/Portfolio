@@ -20,7 +20,12 @@ typedef struct {
 	// Current state. The 'enum' is defined in the player.c file.
 	int8_t fightingState;
 	int8_t movementState;
-	bool facingRight;
+
+	// Movement variables
+	int8_t direction;
+	bool moving;
+	int32_t dcx;
+	int32_t dcy;
 
 	// Color of player
 	color_t color;
@@ -29,10 +34,14 @@ typedef struct {
 	uint8_t jump_tick;
 	uint8_t knockback_tick;
 	uint8_t knocked_out_tick;
+	uint8_t punch_tick;
 
 	// Tracks the current x,y of player.
 	coord_t x_current;
 	coord_t y_current;
+
+	// Tracks distance of punch
+	int16_t punch_offset;	
 
 	// A flag to indicate the player should proceed to knockback.
 	bool knockback;
@@ -44,16 +53,17 @@ typedef struct {
 
 } player_t;
 
-// Holds buffer links to different frames
-// typedef struct {
-
-// } player_buffer_t;
-
 /* Sets knockout bool true */
 void player_knock_me_out(player_t *player);
 
 /* Sets knocked back bool true */
 void player_knock_me_back(player_t *player);
+
+/* Updates movement variables */
+void player_check_movement(player_t *player);
+
+/* Updates knocked out and knocked back variables */
+bool player_check_knocked(player_t *player);
 
 /* Tick the state machine for a players movement . */
 void player_movement_tick(player_t *player);
@@ -84,8 +94,5 @@ int8_t player_get_fighting_state(player_t *player);
 
 // Returns player movement state
 int8_t player_get_movement_state(player_t *player);
-
-// Fills buffer with current player frame
-void player_fill_buffer(uint16_t *buffer, uint8_t index);
 
 #endif // PLAYER_H_
