@@ -43,12 +43,16 @@ typedef struct {
 	// Tracks distance of punch
 	int16_t punch_offset;	
 
+	// Punch cooldown time
+	int16_t punch_cooldown;
+
 	// A flag to indicate the player should proceed to knockback.
 	bool knockback;
 
 	// A flag to indicate the player is knocked out.
 	bool knocked_out;
 
+	// Tracks player's health
 	uint16_t health;
 
 } player_t;
@@ -94,5 +98,11 @@ int8_t player_get_fighting_state(player_t *player);
 
 // Returns player movement state
 int8_t player_get_movement_state(player_t *player);
+
+// Returns true if player is punching
+bool player_is_punching(player_t *player);
+
+// Returns true if punch is colliding with player
+bool player_punch_colliding(player_t *player, coord_t x, coord_t y);
 
 #endif // PLAYER_H_

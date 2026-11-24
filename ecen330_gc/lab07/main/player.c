@@ -43,16 +43,30 @@ typedef enum {
 /* Initializes all variables for the player */
 void player_init(player_t *player, player_num_t player_number){
     player->player_num = player_number;
+
     player->movementState = standing_st;
     player->fightingState = idle_st;
+
+    player->direction = (player_number == player_1) ? 1 : -1;
+    player->moving = false;
+    
+    player->color = (player_number == player_1) ? CONFIG_COLOR_PLAYER_1 : CONFIG_COLOR_PLAYER_2;
+
+    player->jump_tick = 0;
+    player->knockback_tick = 0;
+    player->knocked_out_tick = 0;
+    player->punch_tick = 0;
+
     player->x_current = (player_number == player_1) ? SPAWN_1 : SPAWN_2;
     player->y_current = GROUND_Y;
+
+    player->punch_cooldown = 0;
+
     player->knockback = false;
+
     player->knocked_out = false;
-    player->color = (player_number == player_1) ? CONFIG_COLOR_PLAYER_1 : CONFIG_COLOR_PLAYER_2;
-    player->direction = (player_number == player_1) ? 1 : -1;
+
     player->health = CONFIG_PLAYER_HEALTH;
-    player->moving = false;
 }
 
 /******************** Player Control & Tick Functions ********************/
@@ -122,7 +136,7 @@ void player_movement_tick(player_t *player){
             
             player_check_movement(player);
             if (!player->moving){
-                player->movementState = idle_st;
+                player->movementState = standing_st;
             }
 
             if (!pin_get_level(HW_BTN_A)){
@@ -195,7 +209,7 @@ void player_fighting_tick(player_t *player){
                 break;
             }
 
-            if (!pin_get_level(HW_BTN_B)) {
+            if (player->punch_cooldown++ > CONFIG_PLAYER_PUNCH_COOLDOWN_TICKS && !pin_get_level(HW_BTN_B)) {
                 player->fightingState = punch_extending_st;
                 player->punch_offset = 0;
             }
@@ -203,6 +217,7 @@ void player_fighting_tick(player_t *player){
         case punch_extending_st:
             if (player->knocked_out || player->knockback) {
                 player->fightingState = idle_st;
+                player->punch_cooldown = 0;
             }
 
             if (player->punch_offset >= CONFIG_PLAYER_PUNCH_MAX_DISTANCE){
@@ -213,6 +228,7 @@ void player_fighting_tick(player_t *player){
         case punch_active_st:
             if (player->knocked_out || player->knockback) {
                 player->fightingState = idle_st;
+                player->punch_cooldown = 0;
             }
 
             if (player->punch_tick >= CONFIG_PUNCH_ACTIVE_TIME_TICKS){
@@ -222,14 +238,17 @@ void player_fighting_tick(player_t *player){
         case punch_retracting_st:
             if (player->knocked_out || player->knockback) {
                 player->fightingState = idle_st;
+                player->punch_cooldown = 0;
             }
 
             if (player->punch_offset <= 0) {
                 player->fightingState = idle_st;
+                player->punch_cooldown = 0;
             }
             break;
         default:
             player->fightingState = idle_st;
+            player->punch_cooldown = 0;
             break;
     }
 
@@ -290,4 +309,18 @@ int8_t player_get_fighting_state(player_t *player){
 // Returns player current state
 int8_t player_get_movement_state(player_t *player){
     return player->movementState;
+}
+
+// Returns true if player is punching
+bool player_is_punching(player_t *player){
+    return player_get_fighting_state(player) == punch_active_st;
+}
+
+// Returns true if punch is colliding with player
+bool player_punch_colliding(player_t *player, coord_t x, coord_t y){
+    if (!palyer_is_punching(player)){
+        return false;
+    }
+
+    coord_t dx = abs()
 }
