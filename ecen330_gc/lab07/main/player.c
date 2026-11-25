@@ -8,6 +8,7 @@
 #define SPAWN_1 (LCD_W/4)
 #define SPAWN_2 (3*LCD_W)/4
 #define GROUND_Y (LCD_H - 10)
+#define JOY_DEADZONE (JOY_MAX_DISP / 4)
 
 static const int8_t JUMP_OFFSET[] = {0, 6, 11, 15, 18, 20, 21, 21, 20, 18, 15, 11, 6, 0};
 #define JUMP_LEN (sizeof(JUMP_OFFSET)/sizeof(JUMP_OFFSET[0]))
@@ -82,17 +83,10 @@ void player_knock_me_back(player_t *player) {
 }
 
 void player_check_movement(player_t *player) {
-    joy_get_displacement(&player->dcx, &player->dcy);
-    if (!player->dcx){
-        player->moving = false;
-    }
-
-    if (player->dcx > 0){
-        player->direction = 1;
-    } else {
-        player->direction = -1;
-    }
-    player->moving = true;
+    int32_t dcx, dcy;
+    joy_get_displacement(&dcx, &dcy);
+    player->moving = (abs(dcx) > JOY_DEADZONE);
+    if (player->moving) player->direction = (dcx > 0) ? 1 : -1;
 }
 
 bool player_check_knocked(player_t *player) {
@@ -215,6 +209,7 @@ void player_fighting_tick(player_t *player){
             }
             break;
         case punch_extending_st:
+<<<<<<< HEAD
             if (player->knocked_out || player->knockback) {
                 player->fightingState = idle_st;
                 player->punch_cooldown = 0;
@@ -223,6 +218,11 @@ void player_fighting_tick(player_t *player){
             if (player->punch_offset >= CONFIG_PLAYER_PUNCH_MAX_DISTANCE){
                 player->fightingState = punch_active_st;
                 player->punch_tick = 0;
+=======
+            player->punch_offset += CONFIG_PLAYER_PUNCH_DISTANCE_PER_TICK;
+            if (player->punch_offset > CONFIG_PLAYER_PUNCH_MAX_DISTANCE){
+                player->punch_offset = CONFIG_PLAYER_PUNCH_MAX_DISTANCE;
+>>>>>>> 9dcd4ee (Merged changes)
             }
             break;
         case punch_active_st:
