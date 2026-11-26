@@ -9,6 +9,7 @@
 #define SPAWN_2 (3*LCD_W)/4
 #define GROUND_Y (LCD_H - 10)
 #define JOY_DEADZONE (JOY_MAX_DISP / 4)
+#define PUNCH_Y_OFFSET (3/4)
 
 static const int8_t JUMP_OFFSET[] = {0, 6, 11, 15, 18, 20, 21, 21, 20, 18, 15, 11, 6, 0};
 #define JUMP_LEN (sizeof(JUMP_OFFSET)/sizeof(JUMP_OFFSET[0]))
@@ -192,6 +193,9 @@ void player_movement_tick(player_t *player){
             break;
         default:
             break;
+                    
+        // All drawing is the same for now, just tracks where the player is. Debugging messages will determine movement state
+        lcd_drawRect(player->x_current - CONFIG_PLAYER_WIDTH_OFFSET, player->y_current - CONFIG_PLAYER_HEIGHT, CONFIG_PLAYER_WIDTH, CONFIG_PLAYER_HEIGHT, player->color);
     }
 }
 
@@ -209,7 +213,6 @@ void player_fighting_tick(player_t *player){
             }
             break;
         case punch_extending_st:
-<<<<<<< HEAD
             if (player->knocked_out || player->knockback) {
                 player->fightingState = idle_st;
                 player->punch_cooldown = 0;
@@ -218,12 +221,8 @@ void player_fighting_tick(player_t *player){
             if (player->punch_offset >= CONFIG_PLAYER_PUNCH_MAX_DISTANCE){
                 player->fightingState = punch_active_st;
                 player->punch_tick = 0;
-=======
-            player->punch_offset += CONFIG_PLAYER_PUNCH_DISTANCE_PER_TICK;
-            if (player->punch_offset > CONFIG_PLAYER_PUNCH_MAX_DISTANCE){
-                player->punch_offset = CONFIG_PLAYER_PUNCH_MAX_DISTANCE;
->>>>>>> 9dcd4ee (Merged changes)
             }
+
             break;
         case punch_active_st:
             if (player->knocked_out || player->knockback) {
@@ -258,15 +257,18 @@ void player_fighting_tick(player_t *player){
             break;
         case  punch_extending_st:
             player->punch_offset += (player->direction * CONFIG_PLAYER_PUNCH_DISTANCE_PER_TICK);
-            lcd_drawRect(player->x_current, CONFIG_PLAYER_PUNCH_Y, abs(player->punch_offset - player->x_current), CONFIG_PLAYER_PUNCH_HITBOX_HEIGHT, CONFIG_COLOR_DEBUG_THROWING_PUNCH_HITBOX);
+        
+            lcd_drawRect(player->x_current + (player->direction * player->punch_offset) - CONFIG_PLAYER_PUNCH_HITBOX_WIDTH, player->y_current - CONFIG_PLAYER_PUNCH_Y - CONFIG_PLAYER_PUNCH_HITBOX_HEIGHT, CONFIG_PLAYER_PUNCH_HITBOX_WIDTH, CONFIG_PLAYER_PUNCH_HITBOX_HEIGHT, CONFIG_COLOR_DEBUG_THROWING_PUNCH_HITBOX);
             break;
         case punch_active_st:
             player->punch_tick++;
-            lcd_drawRect(player->punch_offset, CONFIG_PLAYER_PUNCH_Y, CONFIG_PLAYER_PUNCH_HITBOX_WIDTH, CONFIG_PLAYER_PUNCH_HITBOX_HEIGHT, CONFIG_COLOR_DEBUG_ACTIVE_PUNCH_HITBOX);
+
+            lcd_drawRect(player->x_current + (player->direction * player->punch_offset) - CONFIG_PLAYER_PUNCH_HITBOX_WIDTH, player->y_current - CONFIG_PLAYER_PUNCH_Y - CONFIG_PLAYER_PUNCH_HITBOX_HEIGHT, CONFIG_PLAYER_PUNCH_HITBOX_WIDTH, CONFIG_PLAYER_PUNCH_HITBOX_HEIGHT, CONFIG_COLOR_DEBUG_ACTIVE_PUNCH_HITBOX);
             break;
         case punch_retracting_st:
             player->punch_offset -= (player->direction * CONFIG_PLAYER_PUNCH_DISTANCE_PER_TICK);
-            lcd_drawRect(player->x_current, CONFIG_PLAYER_PUNCH_Y, abs(player->punch_offset - player->x_current), CONFIG_PLAYER_PUNCH_HITBOX_HEIGHT, CONFIG_COLOR_DEBUG_THROWING_PUNCH_HITBOX);
+
+            lcd_drawRect(player->x_current + (player->direction * player->punch_offset) - CONFIG_PLAYER_PUNCH_HITBOX_WIDTH, player->y_current - CONFIG_PLAYER_PUNCH_Y - CONFIG_PLAYER_PUNCH_HITBOX_HEIGHT, CONFIG_PLAYER_PUNCH_HITBOX_WIDTH, CONFIG_PLAYER_PUNCH_HITBOX_HEIGHT, CONFIG_COLOR_DEBUG_THROWING_PUNCH_HITBOX);
             break;
         default:
             break;
@@ -322,5 +324,11 @@ bool player_punch_colliding(player_t *player, coord_t x, coord_t y){
         return false;
     }
 
-    coord_t dx = abs()
+    coord_t punch_x = player->x_current + (player->direction * player->punch_offset);
+    coord_t punch_y = player->y_current - CONFIG_PLAYER_PUNCH_Y;
+
+    if (x > punch_x - CONFIG_PLAYER_PUNCH_HITBOX_WIDTH && x < punch_x + CONFIG_PLAYER_PUNCH_HITBOX_WIDTH && y < punch_y + CONFIG_PLAYER_PUNCH_HITBOX_WIDTH && y > punch_y - CONFIG_PLAYER_PUNCH_HITBOX_WIDTH){
+        return true;
+    }
+    return false;
 }
