@@ -10,6 +10,8 @@
 #define GROUND_Y (LCD_H - 10)
 #define JOY_DEADZONE (JOY_MAX_DISP / 4)
 #define PUNCH_Y_OFFSET (3/4)
+#define PLAYER_LEFT_BOUND (CONFIG_PLAYER_WIDTH_OFFSET + CONFIG_PLAYER_PUNCH_MAX_DISTANCE)
+#define PLAYER_RIGHT_BOUND (LCD_W - CONFIG_PLAYER_WIDTH_OFFSET - CONFIG_PLAYER_PUNCH_MAX_DISTANCE)
 
 static const int8_t JUMP_OFFSET[] = {0, 6, 11, 15, 18, 20, 21, 21, 20, 18, 15, 11, 6, 0};
 #define JUMP_LEN (sizeof(JUMP_OFFSET)/sizeof(JUMP_OFFSET[0]))
@@ -83,6 +85,7 @@ void player_knock_me_back(player_t *player) {
     player->knockback = true;
 }
 
+/* Updates movement variables */
 void player_check_movement(player_t *player) {
     int32_t dcx, dcy;
     joy_get_displacement(&dcx, &dcy);
@@ -90,6 +93,7 @@ void player_check_movement(player_t *player) {
     if (player->moving) player->direction = (dcx > 0) ? 1 : -1;
 }
 
+/* Updates knocked out and knocked back variables */
 bool player_check_knocked(player_t *player) {
     if (player->knocked_out){ 
         player->movementState = knocked_out_st;
@@ -103,6 +107,17 @@ bool player_check_knocked(player_t *player) {
         return true;
     }
     return false;
+}
+
+/* Clamps player's x value withing max values */
+void player_clamp_movement(player_t *player){
+    if (player->x_current > PLAYER_RIGHT_BOUND){
+        player->x_current = PLAYER_RIGHT_BOUND;
+    }
+
+    if (player->x_current < PLAYER_LEFT_BOUND){
+        player->x_current = PLAYER_LEFT_BOUND;
+    }
 }
 
 /* Tick the state machine for a player. */
@@ -178,18 +193,24 @@ void player_movement_tick(player_t *player){
             break;
         case running_st:
             player->x_current += (player->direction * CONFIG_PLAYER_DISTANCE_PER_TICK);
+            player_clamp_movement(player);
             break;
         case jumping_st:
             player->y_current = GROUND_Y - JUMP_OFFSET[player->jump_tick++];
             if (player->moving) {
                 player->x_current += (player->direction * CONFIG_PLAYER_DISTANCE_PER_TICK);
             }
+            player_clamp_movement(player);
             break;
         case knocked_back_st:
             player->y_current = GROUND_Y - KNOCKBACK_OFFSET[player->knockback_tick++];
+            player->x_current += ((player->direction == 1 ? -1 : 1) * CONFIG_PLAYER_KNOCK_DISTANCE_PER_TICK);
+            player_clamp_movement(player);
             break;
         case knocked_out_st:
             player->y_current = GROUND_Y - KNOCKOUT_OFFSET[player->knocked_out_tick++];
+            player->x_current += ((player->direction == 1 ? -1 : 1) * CONFIG_PLAYER_KNOCK_DISTANCE_PER_TICK);
+            player_clamp_movement(player);
             break;
         default:
             break;

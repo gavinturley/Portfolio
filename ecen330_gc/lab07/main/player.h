@@ -69,6 +69,9 @@ void player_check_movement(player_t *player);
 /* Updates knocked out and knocked back variables */
 bool player_check_knocked(player_t *player);
 
+/* Clamps player's x value withing max values */
+void player_clamp_movement(player_t *player);
+
 /* Tick the state machine for a players movement . */
 void player_movement_tick(player_t *player);
 
