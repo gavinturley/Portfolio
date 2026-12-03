@@ -27,7 +27,7 @@ Electronic Control Unit for a Formula SAE race car, built with my BYU Racing tea
 
 **Tech:** Teensy, STM32, CAN, RTOS
 
-**Link:** [add link if the code is public]
+**Link:** [BYU Racing ECU 2027 Github](https://github.com/BYU-Racing/ECU_2027)
 
 ---
 
