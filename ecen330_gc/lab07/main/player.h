@@ -85,9 +85,6 @@ typedef struct player_t{
 	// Tracks variables of punch
 	int16_t punch_offset;	
 	int8_t punch_dir;
-	int16_t punch_cooldown;
-
-	// Punch cooldown time
 	uint32_t punch_cooldown;
 
 	// Flags to indicate player knock
@@ -96,7 +93,7 @@ typedef struct player_t{
 	int8_t knock_dir;
 
 	// Tracks player's health
-	uint16_t health;
+	int16_t health;
 
 } player_t;
 

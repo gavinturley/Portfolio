@@ -1,5 +1,5 @@
-#ifndef H_
-#define H_
+#ifndef CONFIG_H_
+#define CONFIG_H_
 
 #define GAME_TIMER_PERIOD 40.0E-3f
 
@@ -46,4 +46,4 @@
 #define COLOR_DEBUG_ACTIVE_PUNCH_HITBOX GREEN
 #define COLOR_DEBUG_THROWING_PUNCH_HITBOX YELLOW
 
-#endif // H_
+#endif // CONFIG_H_

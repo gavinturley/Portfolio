@@ -123,7 +123,7 @@ void game_tick(void)
 			current_st = play_st;
 			break;
 		case play_st:
-			if (player_is_downed(&players[0]) || player_is_downed(&players[0])){
+			if (player_is_downed(&players[0]) || player_is_downed(&players[1])){
 				current_st = game_over_st;
 			}
 			break;

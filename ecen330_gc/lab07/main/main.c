@@ -2,6 +2,7 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/timers.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 
@@ -12,13 +13,14 @@
 #include "com.h"
 #include "game.h"
 #include "config.h"
+#include "graphics.h"
 
 static const char *TAG = "lab07";
 
 #define PER_MS ((uint32_t)(GAME_TIMER_PERIOD * 1000))
 #define TIME_OUT 500
 
-#define CHK_RET(x) ({                                           \
+#define CHECK_RETURN(x) ({                                           \
         int32_t ret_val = (x);                                  \
         if (ret_val != 0) {                                     \
             ESP_LOGE(TAG, "FAIL: return %ld, %s", ret_val, #x); \

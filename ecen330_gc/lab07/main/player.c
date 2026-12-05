@@ -20,8 +20,6 @@ static const int8_t KNOCKBACK_OFFSET[] = {0, 6, 11, 15, 18, 20, 21, 21, 20, 18, 
 static const int8_t KNOCKOUT_OFFSET[] = {0, 6, 11, 15, 18, 20, 21, 21, 20, 18, 15, 11, 6, 0};
 #define KNOCKOUT_LEN ((int)(sizeof(KNOCKOUT_OFFSET)/sizeof(KNOCKOUT_OFFSET[0])))
 
-#define PUNCH_COOLDONW_TICKS ((int16_t)CONFIG_PLAYER_PUNCH_COOLDOWN_TICKS)
-
 /******************** Player Init ********************/
 
 /* Initializes all variables for the player */
@@ -67,7 +65,7 @@ static void check_movement(player_t *player, const player_input_t *input) {
 
 static bool check_knocked(player_t *player) {
     if (player->knocked_out) {
-        player->movementState = knocked_back_st;
+        player->movementState = knocked_out_st;
         player->fightingState = idle_st;
         player->knocked_out_tick = 0;
         return true;
