@@ -6,13 +6,57 @@
 
 #include "lcd.h" // coord_t
 
-typedef enum {
+typedef enum player_num_t{
     player_1,
     player_2
 } player_num_t;
 
+typedef struct rect_t { 
+	coord_t x;
+	coord_t y;
+	coord_t w;
+	coord_t h; 
+} rect_t;
+
+typedef enum player_movement_state_t{
+    standing_st,
+    running_st,
+    jumping_st,
+    knocked_back_st,
+    knocked_out_st,
+    downed_st
+} player_movement_state_t;
+
+typedef enum player_fighting_state_t{
+    idle_st,
+    punch_extending_st,
+    punch_active_st,
+    punch_retracting_st
+    // I only have two easily accessible buttons, try to add blocking later
+    //blocking_st
+} player_fighting_state_t;
+
+typedef struct player_input_t { 
+	// -1 left, 0 none, 1 right
+	int8_t move; 
+	bool jump;
+	bool punch; 
+} player_input_t;
+
+// Player info sent over the net each tick
+typedef struct player_net_t {
+	int16_t x;
+	int16_t y;
+	int16_t punch_offset;
+	int16_t health;
+	int8_t direction;
+	int8_t punch_dir;
+	uint8_t movementState;
+	uint8_t fightingState;
+} player_net_t;
+
 // This struct contains all information about a player.
-typedef struct {
+typedef struct player_t{
 
     // Current player number (player_1 or player_2).
     player_num_t player_num;
@@ -24,8 +68,6 @@ typedef struct {
 	// Movement variables
 	int8_t direction;
 	bool moving;
-	int32_t dcx;
-	int32_t dcy;
 
 	// Color of player
 	color_t color;
@@ -40,72 +82,51 @@ typedef struct {
 	coord_t x_current;
 	coord_t y_current;
 
-	// Tracks distance of punch
+	// Tracks variables of punch
 	int16_t punch_offset;	
-
-	// Punch cooldown time
+	int8_t punch_dir;
 	int16_t punch_cooldown;
 
-	// A flag to indicate the player should proceed to knockback.
-	bool knockback;
+	// Punch cooldown time
+	uint32_t punch_cooldown;
 
-	// A flag to indicate the player is knocked out.
+	// Flags to indicate player knock
+	bool knockback;
 	bool knocked_out;
+	int8_t knock_dir;
 
 	// Tracks player's health
 	uint16_t health;
 
 } player_t;
 
-/* Sets knockout bool true */
-void player_knock_me_out(player_t *player);
-
-/* Sets knocked back bool true */
-void player_knock_me_back(player_t *player);
-
-/* Updates movement variables */
-void player_check_movement(player_t *player);
-
-/* Updates knocked out and knocked back variables */
-bool player_check_knocked(player_t *player);
-
-/* Clamps player's x value withing max values */
-void player_clamp_movement(player_t *player);
-
-/* Tick the state machine for a players movement . */
-void player_movement_tick(player_t *player);
-
-/* Tick the state machine for a players fighting action */
-void player_fighting_tick(player_t *player);
-
-/* Initializes all variables for the player */
+/* Control player functions */
 void player_init(player_t *player, player_num_t player_number);
+void player_tick(player_t *player, const player_input_t *in);
+void player_movement_tick(player_t *player, const player_input_t *in);
+void player_fighting_tick(player_t *player, const player_input_t *in);
+void player_draw(const player_t *player);
 
-// Return the current player position through the pointers *x,*y.
-void player_get_pos(player_t *player, coord_t *x, coord_t *y);
+void player_knock_me_out(player_t *player, int8_t dir); 
+void player_knock_me_back(player_t *player, int8_t dir);
+void player_take_hit(player_t *victim, const player_t *attacker);
 
-// Returns the current player number
-player_num_t player_get_number(player_t *player);
+/* Network functions */
+void player_pack_net(const player_t *p, player_net_t *out);      
+void player_apply_net(player_t *p, const player_net_t *in);    
 
-// Returns player color
-color_t player_get_color(player_t *player);
+/* Status update functions */
+void player_get_pos(const player_t *player, coord_t *x, coord_t *y);
+player_num_t player_get_number(const player_t *player);
+color_t player_get_color(const player_t *player);
+int8_t player_get_fighting_state(const player_t *player);
+int8_t player_get_movement_state(const player_t *player);
+bool player_is_punching(const player_t *player);     
+bool player_is_downed(const player_t *player);      
+bool player_is_invincible(const player_t *player);
 
-// Returns true if player is knocked back
-bool player_get_knocked_back(player_t *player);
-
-// Returns true if player is knocked out
-bool player_get_knocked_out(player_t *player);
-
-// Returns player fighting state
-int8_t player_get_fighting_state(player_t *player);
-
-// Returns player movement state
-int8_t player_get_movement_state(player_t *player);
-
-// Returns true if player is punching
-bool player_is_punching(player_t *player);
-
-// Returns true if punch is colliding with player
-bool player_punch_colliding(player_t *player, coord_t x, coord_t y);
+rect_t player_get_body_rect(const player_t *p);
+rect_t player_get_punch_rect(const player_t *p);
+bool rects_overlap(rect_t a, rect_t b);
 
 #endif // PLAYER_H_
