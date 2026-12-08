@@ -13,7 +13,6 @@
 #include "com.h"
 #include "game.h"
 #include "config.h"
-#include "graphics.h"
 
 static const char *TAG = "lab07";
 
@@ -56,12 +55,14 @@ void app_main(void)
 	isr_handled_count = 0;
 
 	lcd_init();
+	lcd_frameEnable();
 	lcd_fillScreen(COLOR_BACKGROUND);
 	CHECK_RETURN(joy_init());
-
 	init_buttons();
 
-	CHECK_RETURN(com_init());
+	if (CHECK_RETURN(com_init())){
+		return;
+	}
 	game_init();
 
 	update_timer = xTimerCreate("update_timer", pdMS_TO_TICKS(PER_MS), pdTRUE, NULL, update);
@@ -82,6 +83,7 @@ void app_main(void)
 		isr_handled_count++;
 
 		game_tick();
+		lcd_writeFrame();
 
 		t2 = esp_timer_get_time() - t1;
 		if (t2 > tmax) tmax = t2;
@@ -89,4 +91,6 @@ void app_main(void)
 
 	printf("Handled %lu of %lu interrupts\n", isr_handled_count, isr_triggered_count);
 	printf("WCET us: %llu\n", tmax);
+	com_deinit();
+	joy_deinit();
 }

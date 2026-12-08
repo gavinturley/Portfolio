@@ -44,7 +44,7 @@ typedef struct player_input_t {
 } player_input_t;
 
 // Player info sent over the net each tick
-typedef struct player_net_t {
+typedef struct __attribute__((packed)) player_net_t {
 	int16_t x;
 	int16_t y;
 	int16_t punch_offset;
