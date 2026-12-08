@@ -33,7 +33,6 @@ typedef enum player_fighting_state_t{
     punch_active_st,
     punch_retracting_st
     // I only have two easily accessible buttons, try to add blocking later
-    //blocking_st
 } player_fighting_state_t;
 
 typedef struct player_input_t { 
@@ -53,6 +52,10 @@ typedef struct __attribute__((packed)) player_net_t {
 	int8_t punch_dir;
 	uint8_t movementState;
 	uint8_t fightingState;
+	uint8_t jump_tick;
+	uint8_t knockback_tick;
+	uint8_t knocked_out_tick;
+	uint8_t punch_tick;
 } player_net_t;
 
 // This struct contains all information about a player.
@@ -103,6 +106,7 @@ void player_tick(player_t *player, const player_input_t *in);
 void player_movement_tick(player_t *player, const player_input_t *in);
 void player_fighting_tick(player_t *player, const player_input_t *in);
 void player_draw(const player_t *player);
+void player_draw_debug(const player_t *player);
 
 void player_knock_me_out(player_t *player, int8_t dir); 
 void player_knock_me_back(player_t *player, int8_t dir);

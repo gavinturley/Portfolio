@@ -2,6 +2,8 @@
 #include <stdlib.h>
 #include "config.h"
 #include "hw.h"
+#include "esp_timer.h"
+#include "sprites.h"
 
 #define SPAWN_1 (LCD_W/4)
 #define SPAWN_2 (3*LCD_W)/4
@@ -9,16 +11,15 @@
 #define PLAYER_LEFT_BOUND (PLAYER_WIDTH_OFFSET + PUNCH_MAX_DISTANCE)
 #define PLAYER_RIGHT_BOUND (LCD_W - PLAYER_WIDTH_OFFSET - PUNCH_MAX_DISTANCE)
 
-static const int8_t JUMP_OFFSET[] = {0, 6, 11, 15, 18, 20, 21, 21, 20, 18, 15, 11, 6, 0};
+static const int8_t JUMP_OFFSET[] = {0, 16, 30, 40, 40, 30, 16, 0};
 #define JUMP_LEN ((int)(sizeof(JUMP_OFFSET)/sizeof(JUMP_OFFSET[0])))
 
-// Tune this
-static const int8_t KNOCKBACK_OFFSET[] = {0, 6, 11, 15, 18, 20, 21, 21, 20, 18, 15, 11, 6, 0};
+#ifndef KNOCKBACK_LEN
+static const int8_t KNOCKBACK_OFFSET[] = {0, 4, 8, 10, 10, 8, 6, 4, 2, 0};
 #define KNOCKBACK_LEN ((int)(sizeof(KNOCKBACK_OFFSET)/sizeof(KNOCKBACK_OFFSET[0])))
-
-// Tune this
-static const int8_t KNOCKOUT_OFFSET[] = {0, 6, 11, 15, 18, 20, 21, 21, 20, 18, 15, 11, 6, 0};
+static const int8_t KNOCKOUT_OFFSET[] = {0, 6, 11, 14, 15, 14, 11, 8, 5, 3, 1, 0, 0, 0};
 #define KNOCKOUT_LEN ((int)(sizeof(KNOCKOUT_OFFSET)/sizeof(KNOCKOUT_OFFSET[0])))
+#endif
 
 /******************** Player Init ********************/
 
@@ -283,20 +284,124 @@ void player_tick(player_t *player, const player_input_t *in) {
 
 /******************** Drawing ********************/
 
-void player_draw(const player_t *player) {
-    rect_t body = player_get_body_rect(player);
-    if (player->movementState == downed_st) {
-        lcd_fillRect(player->x_current - PLAYER_HEIGHT_OFFSET, player->y_current - PLAYER_WIDTH, PLAYER_HEIGHT, PLAYER_WIDTH, player->color);
-        return;
+#define ANIM_MS 100
+
+/* Frame counter to sync remote and local */
+static uint8_t loop_frame(uint8_t n, uint32_t ms_per_frame) {
+    return (uint8_t)((esp_timer_get_time() / 1000 / ms_per_frame) % n);
+}
+
+/* Map a progress counter (1..len) onto frames 0..frames-1 */
+static uint8_t scale_frame(uint8_t tick, uint8_t len, uint8_t frames) {
+    uint8_t t = tick ? tick - 1 : 0;
+    uint8_t idx = (uint8_t)((t * frames) / len);
+    return idx >= frames ? frames - 1 : idx;
+}
+
+/* Chooses which sprite to show */
+static const uint8_t *pick_sprite(const player_t *p) {
+    /* Hit reactions win over everything else */
+    switch (p->movementState) {
+        case knocked_back_st:
+            return hurt_sprites[scale_frame(p->knockback_tick, KNOCKBACK_LEN, HURT_FRAMES)];
+        case knocked_out_st:
+            return death_sprites[scale_frame(p->knocked_out_tick, KNOCKOUT_LEN, DEATH_FRAMES)];
+        case downed_st:
+            return death_sprites[DEATH_FRAMES - 1];
+        default:
+            break;
     }
 
-    lcd_fillRect(body.x, body.y, body.w, body.h, player->color);
+    /* Punch (also while running/jumping): 0-2 extending, 3 active, 4-6 retracting */
+    switch (p->fightingState) {
+        case punch_extending_st: {
+            int i = (p->punch_offset * 3) / PUNCH_MAX_DISTANCE;
+            return punch_sprites[i > 2 ? 2 : i];
+        }
+        case punch_active_st:
+            return punch_sprites[3];
+        case punch_retracting_st: {
+            int i = (p->punch_offset * 3) / PUNCH_MAX_DISTANCE;
+            return punch_sprites[6 - (i > 2 ? 2 : i)];
+        }
+        default:
+            break;
+    }
 
+    if (p->movementState == jumping_st) {
+        return jump_sprites[scale_frame(p->jump_tick, JUMP_LEN, JUMP_FRAMES)];
+    }
+    if (p->movementState == running_st) {
+        return run_sprites[loop_frame(RUN_FRAMES, ANIM_MS)];
+    }
+    return idle_sprites[loop_frame(IDLE_FRAMES, 2 * ANIM_MS)];
+}
+
+/* Buffer to store flipped array */
+static uint8_t flip_buf[SPRITE_H * SPRITE_ROW_BYTES];
+
+/* Reverses bits in a buffer */
+static uint8_t reverse_bits(uint8_t b) {
+    b = (b & 0xF0) >> 4 | (b & 0x0F) << 4;
+    b = (b & 0xCC) >> 2 | (b & 0x33) << 2;
+    b = (b & 0xAA) >> 1 | (b & 0x55) << 1;
+    return b;
+}
+
+/* Sprites face right; flip mirrors them via a scratch buffer */
+static void draw_sprite(const uint8_t *mask, coord_t x, coord_t y, bool flip, color_t color) {
+    if (flip) {
+        for (int row = 0; row < SPRITE_H; row++) {
+            for (int b = 0; b < SPRITE_ROW_BYTES; b++) {
+                flip_buf[row * SPRITE_ROW_BYTES + b] =
+                    reverse_bits(mask[row * SPRITE_ROW_BYTES + (SPRITE_ROW_BYTES - 1 - b)]);
+            }
+        }
+        mask = flip_buf;
+    }
+    lcd_drawBitmap(x, y, mask, SPRITE_W, SPRITE_H, color);
+}
+
+/* Draws current player */
+void player_draw(const player_t *player) {
+    /* Face the way the punch hitbox faces while punching, else move direction */
+    int8_t facing = (player->fightingState != idle_st) ? player->punch_dir : player->direction;
+
+    draw_sprite(pick_sprite(player),
+                player->x_current - SPRITE_ANCHOR_X,   /* anchor column = x_current */
+                player->y_current - SPRITE_H,          /* last row      = y_current */
+                facing < 0, player->color);
+
+#if DEBUG_HITBOXES
+    player_draw_debug(player);
+#endif
+}
+
+void player_draw_debug(const player_t *player) {
+    /* Sprite canvas (checks the anchor / alignment) */
+    lcd_drawRect(player->x_current - SPRITE_ANCHOR_X, player->y_current - SPRITE_H,
+                 SPRITE_W, SPRITE_H, COLOR_DEBUG_SPRITE_BOX);
+
+    /* Body hitbox */
+    if (player->movementState == downed_st) {
+        lcd_drawRect(player->x_current - PLAYER_HEIGHT_OFFSET, player->y_current - PLAYER_WIDTH,
+                     PLAYER_HEIGHT, PLAYER_WIDTH, COLOR_DEBUG_BODY_HITBOX);
+    } else {
+        rect_t b = player_get_body_rect(player);
+        lcd_drawRect(b.x, b.y, b.w, b.h, COLOR_DEBUG_BODY_HITBOX);
+    }
+
+    /* Punch hitbox: yellow while throwing, green while it can actually hit */
     if (player->fightingState != idle_st) {
         rect_t fist = player_get_punch_rect(player);
-        color_t color = (player->fightingState == punch_active_st) ? COLOR_DEBUG_ACTIVE_PUNCH_HITBOX : COLOR_DEBUG_THROWING_PUNCH_HITBOX;
-        lcd_fillRect(fist.x, fist.y, fist.w, fist.h, color);
+        color_t c = (player->fightingState == punch_active_st)
+                        ? COLOR_DEBUG_ACTIVE_PUNCH_HITBOX : COLOR_DEBUG_THROWING_PUNCH_HITBOX;
+        lcd_fillRect(fist.x, fist.y, fist.w, fist.h, c);
     }
+
+    /* Origin marker: (x_current, y_current) = feet centre */
+    lcd_fillRect(player->x_current - 2, player->y_current - 1, 5, 1, WHITE);
+    lcd_fillRect(player->x_current,     player->y_current - 3, 1, 5, WHITE);
 }
 
 /******************** Network between controllers ********************/
@@ -310,6 +415,10 @@ void player_pack_net(const player_t *player, player_net_t *out) {
     out->punch_dir = player->punch_dir;
     out->movementState = (uint8_t)player->movementState;
     out->fightingState = (uint8_t)player->fightingState;
+    out->jump_tick = (uint8_t)player->jump_tick;
+    out->knockback_tick = (uint8_t)player->knockback_tick;
+    out->knocked_out_tick = (uint8_t)player->knocked_out_tick;
+    out->punch_tick = (uint8_t)player->punch_tick;
 }
 
 void player_apply_net(player_t *player, const player_net_t *in) {
@@ -321,6 +430,10 @@ void player_apply_net(player_t *player, const player_net_t *in) {
     player->punch_dir = in->punch_dir;
     player->movementState = in->movementState;
     player->fightingState = in->fightingState;
+    player->jump_tick = in->jump_tick;
+    player->knockback_tick = in->knockback_tick;
+    player->knocked_out_tick = in->knocked_out_tick;
+    player->punch_tick = in->punch_tick;
 }
 
 /******************** Player Status Functions ********************/
