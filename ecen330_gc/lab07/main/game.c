@@ -23,7 +23,7 @@ typedef enum game_st_t {
 } game_st_t;
 
 typedef enum msg_type_t {
-	MSG_HELLO = 1
+	MSG_HELLO = 1,
 	MSG_STATE,
 	MSG_RESTART
 } msg_type_t;
@@ -43,7 +43,6 @@ typedef struct __attribute__((packed)) packet_t {
 
 static game_st_t current_st;
 static player_t players[MAX_TOTAL_PLAYERS];
-static player_num_t *local_id, *remote_id;
 static player_t *local, *remote;
 static bool remote_punch_latched;
 static bool restart_requested;
@@ -88,7 +87,7 @@ static void receive_all(void) {
 		if (!have_peer) {
 			memcpy(peer_mac, packet.mac, 6);
 			have_peer = true;
-		} else if (memcmp(p.mac, peer_mac, 6) != 0) {
+		} else if (memcmp(packet.mac, peer_mac, 6) != 0) {
 			continue;
 		}
 

@@ -17,7 +17,10 @@
 static const char *TAG = "lab07";
 
 #define PER_MS ((uint32_t)(GAME_TIMER_PERIOD * 1000))
-#define TIME_OUT 500
+
+#define GAME_TASK_STACK 4096
+#define GAME_TASK_PRIO 3
+#define GAME_TASK_CORE 1
 
 #define CHECK_RETURN(x) ({                                           \
         int32_t ret_val = (x);                                  \
@@ -27,15 +30,9 @@ static const char *TAG = "lab07";
         ret_val;                                                \
     })
 
-static TimerHandle_t update_timer;
-static volatile bool interrupt_flag;
-static uint32_t isr_triggered_count;
-static uint32_t isr_handled_count;
-
-static void update(TimerHandle_t xTimer) {
-	interrupt_flag = true;
-	isr_triggered_count++;
-}
+static volatile uint32_t ticks_run;
+static volatile uint32_t ticks_missed;
+static volatile uint64_t tmax_us;
 
 static void init_buttons(void) {
 	const int buttons[] = { HW_BTN_A, HW_BTN_B, HW_BTN_MENU, HW_BTN_OPTION, HW_BTN_SELECT, HW_BTN_START };
@@ -45,14 +42,36 @@ static void init_buttons(void) {
 	}
 }
 
+static void game_task(void *arg) {
+	TaskHandle_t parent = (TaskHandle_t)arg;
+	const TickType_t period = pdMS_TO_TICKS(PER_MS);
+	TickType_t last = xTaskGetTickCount();
+
+	while (pin_get_level(HW_BTN_MENU)) {
+		uint64_t t1 = esp_timer_get_time();
+
+		game_tick();
+		lcd_writeFrame();
+
+		uint64_t dt = esp_timer_get_time() - t1;
+		if (dt > tmax_us) tmax_us = dt;
+		ticks_run++;
+
+		if (xTaskDelayUntil(&last, period) == pdFALSE) {
+			ticks_missed++;
+			last = xTaskGetTickCount();
+		}
+	}
+
+	ESP_LOGI(TAG, "game_task stack high-water mark: %u bytes", (unsigned)uxTaskGetStackHighWaterMark(NULL));
+	xTaskNotifyGive(parent);
+	vTaskDelete(NULL);
+}
+
 // Main application
 void app_main(void)
 {
 	ESP_LOGI(TAG, "Starting");
-
-	interrupt_flag = false; 
-	isr_triggered_count = 0;
-	isr_handled_count = 0;
 
 	lcd_init();
 	lcd_frameEnable();
@@ -65,32 +84,15 @@ void app_main(void)
 	}
 	game_init();
 
-	update_timer = xTimerCreate("update_timer", pdMS_TO_TICKS(PER_MS), pdTRUE, NULL, update);
-	if (update_timer == NULL) {
-		ESP_LOGE(TAG, "Error creating update timer");
-		return;
-	}
-	if (xTimerStart(update_timer, pdMS_TO_TICKS(TIME_OUT)) != pdPASS) {
-		ESP_LOGE(TAG, "Error starting update timer");
+	if (xTaskCreatePinnedToCore(game_task, "game", GAME_TASK_STACK, xTaskGetCurrentTaskHandle(), GAME_TASK_PRIO, NULL, GAME_TASK_CORE) != pdPASS) {
+		ESP_LOGE(TAG, "Error creating game task");
 		return;
 	}
 
-	uint64_t t1, t2, tmax = 0;
-	while (pin_get_level(HW_BTN_MENU)) {
-		while (!interrupt_flag);
-		t1 = esp_timer_get_time();
-		interrupt_flag = false;
-		isr_handled_count++;
+	ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 
-		game_tick();
-		lcd_writeFrame();
-
-		t2 = esp_timer_get_time() - t1;
-		if (t2 > tmax) tmax = t2;
-	}
-
-	printf("Handled %lu of %lu interrupts\n", isr_handled_count, isr_triggered_count);
-	printf("WCET us: %llu\n", tmax);
+	printf("Ticks run: %lu, missed deadlines: %lu\n", ticks_run, ticks_missed);
+	printf("WCET us: %llu\n", tmax_us);
 	com_deinit();
 	joy_deinit();
 }
