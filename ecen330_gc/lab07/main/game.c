@@ -161,7 +161,7 @@ static void draw_frame(bool waiting) {
 	for (int i = 0; i < MAX_TOTAL_PLAYERS; i++) {
 		player_draw(&players[i]);
 	}
-	lcd_fillRect(PLAYER_1_HEALTH_BAR_X, PLAYER_1_HEALTH_BAR_Y, players[0].health, HEALTH_BAR_HEIGHT, COLOR_PLAYER_1);
+	lcd_fillRect(PLAYER_1_HEALTH_BAR_X, HEALTH_BAR_Y, players[0].health, HEALTH_BAR_HEIGHT, COLOR_PLAYER_1);
 	lcd_fillRect(PLAYER_2_HEALTH_BAR_X - players[1].health, HEALTH_BAR_Y, players[1].health, HEALTH_BAR_HEIGHT, COLOR_PLAYER_2);
 	if (waiting) {
 		lcd_drawString(WAITING_TEXT_X, WAITING_TEXT_Y, "Waiting for opponent", COLOR_STRING);

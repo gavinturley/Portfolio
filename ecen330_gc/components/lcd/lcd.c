@@ -1352,6 +1352,28 @@ void lcd_wrapAround(scroll_t scroll, coord_t start, coord_t end)
 	}
 }
 
+/* New! Finds coords of changed box and only changes that box */
+void lcd_writeRect(coord_t x, coord_t y, coord_t w, coord_t h)
+{
+	if (dev->use_frame_buffer == false) return;
+
+	coord_t x1 = x + w - 1, y1 = y + h - 1;
+	if (x < 0) x = 0;
+	if (y < 0) y = 0;
+	if (x1 >= dev->width)  x1 = dev->width - 1;
+	if (y1 >= dev->height) y1 = dev->height - 1;
+	if (x > x1 || y > y1) return;
+
+	spi_master_write_command(dev, 0x2A); // Column address set
+	spi_master_write_addr(dev, x + dev->offsetx, x1 + dev->offsetx);
+	spi_master_write_command(dev, 0x2B); // Page address set
+	spi_master_write_addr(dev, y + dev->offsety, y1 + dev->offsety);
+	spi_master_write_command(dev, 0x2C); // Memory write
+	for (coord_t j = y; j <= y1; j++) {
+		spi_master_write_colors(dev, &dev->frame_buffer[j * dev->width + x], x1 - x + 1);
+	}
+}
+
 void lcd_writeFrame(void)
 {
 	if (dev->use_frame_buffer == false) return;
