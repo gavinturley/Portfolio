@@ -473,6 +473,7 @@ color_t *lcd_getFrameBuffer(void);
  */
 void lcd_wrapAround(scroll_t scroll, coord_t start, coord_t end);
 
+/* New! Finds coords of changed box and only changes that box */
 /** @brief Write a rectangle of the frame buffer to the display (clipped to screen). */
 void lcd_writeRect(coord_t x, coord_t y, coord_t w, coord_t h);
 

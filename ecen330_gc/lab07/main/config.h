@@ -62,4 +62,62 @@
 #define COLOR_DEBUG_BODY_HITBOX WHITE
 #define COLOR_DEBUG_SPRITE_BOX  GRAY
 
+#define PLAYER_1_HEALTH_BAR_X 5
+#define PLAYER_2_HEALTH_BAR_X (LCD_W - 5)
+#define HEALTH_BAR_Y 5
+#define HEALTH_BAR_HEIGHT 6
+
+#define WAITING_TEXT_X (LCD_W / 2 - 60)
+#define WAITING_TEXT_Y 20
+#define WAITING_TEXT_WIDTH 130
+
+#define HANDSHAKE_TEXT_X (LCD_W / 2 - 57)
+#define HANDSHAKE_TEXT_Y (LCD_H / 2)
+
+#define GAME_OVER_TEXT_X (LCD_W / 2 - 40)
+#define GAME_OVER_TEXT_Y (LCD_H / 2)
+
+#define RESTART_TEXT_X (LCD_W / 2 - 60)
+#define RESTART_TEXT_Y (LCD_H / 2 + 16)
+
+#define PLAYER_ORIGIN_OFFSET_X 2
+#define PLAYER_ORIGIN_OFFSET_Y 1
+#define PLAYER_ORIGIN_2_OFFSET_Y 3
+#define PLAYER_ORIGIN_W 5
+#define PLAYER_ORIGIN_H 1
+
+#define NIBBLE_HIGH_MASK    0xF0
+#define NIBBLE_LOW_MASK     0x0F
+#define NIBBLE_SHIFT        4
+
+#define TWO_BIT_HIGH_MASK   0xCC
+#define TWO_BIT_LOW_MASK    0x33
+#define TWO_BIT_SHIFT       2
+
+#define ONE_BIT_HIGH_MASK   0xAA
+#define ONE_BIT_LOW_MASK    0x55
+#define ONE_BIT_SHIFT       1
+
+/* Punch animation frame definitions */
+#define PUNCH_EXTENDING_FIRST_FRAME    0
+#define PUNCH_EXTENDING_LAST_FRAME     2
+#define PUNCH_ACTIVE_FRAME             3
+#define PUNCH_RETRACTING_FIRST_FRAME   4
+#define PUNCH_RETRACTING_LAST_FRAME    6
+
+#define PUNCH_FRAMES_PER_STAGE         3
+#define PUNCH_FRAME_MAX_INDEX          2
+
+/* Animation timing */
+#define IDLE_ANIM_SPEED_MULTIPLIER     2
+
+#define S_TO_MS_DIVIDER 1000
+
+/* Sprite collision/rendering padding */
+#define SPRITE_RECT_PADDING       2
+#define SPRITE_RECT_EXTRA_SIZE    (SPRITE_RECT_PADDING * 2)
+
+#define LEFT_MOVEMENT -1
+#define RIGHT_MOVEMENT 1
+
 #endif // CONFIG_H_

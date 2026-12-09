@@ -1352,7 +1352,7 @@ void lcd_wrapAround(scroll_t scroll, coord_t start, coord_t end)
 	}
 }
 
-/* Redraws rectangle instead of */
+/* New! Finds coords of changed box and only changes that box */
 void lcd_writeRect(coord_t x, coord_t y, coord_t w, coord_t h)
 {
 	if (dev->use_frame_buffer == false) return;

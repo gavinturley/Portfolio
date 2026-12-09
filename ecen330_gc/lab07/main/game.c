@@ -13,6 +13,7 @@
 #include "joy.h"
 #include "pin.h"
 
+/* Holds game states (similar to TikTakToe) */
 typedef enum game_st_t {
     init_st,
 	handshake_st,
@@ -22,58 +23,72 @@ typedef enum game_st_t {
     wait_restart_st
 } game_st_t;
 
+/* Holds message types*/
 typedef enum msg_type_t {
-	MSG_HELLO = 1,
-	MSG_STATE,
-	MSG_RESTART
+	MSG_HELLO = 1, // Used to verify connection
+	MSG_STATE, // Used to send and receive states
+	MSG_RESTART // Used to request restart
 } msg_type_t;
 
+/* Private defines */
+#define MAC_ADDRESS_SIZE 6
+
+
+/* Net communication variables */
 #define GAME_MAGIC 0xF7
 #define RESTART_RESENDS 5
 #define PEER_TIMEOUT_TICKS 50
+
+/* Defines joystick deadzone to prevent stick drift */
 #define JOY_DEADZONE_GAME (JOY_MAX_DISP / 4)
 
+/* Holds packet info for connections */
 typedef struct __attribute__((packed)) packet_t {
 	uint8_t magic;
 	uint8_t type;
 	uint8_t round;
-	uint8_t mac[6];
+	uint8_t mac[MAC_ADDRESS_SIZE];
 	player_net_t state;
 } packet_t;
 
+/* Player and game variables*/
 static game_st_t current_st;
 static player_t players[MAX_TOTAL_PLAYERS];
 static player_t *local, *remote;
 static bool remote_punch_latched;
 static bool restart_requested;
 
-static uint8_t my_mac[6], peer_mac[6];
+/* Connection and net variables */
+static uint8_t my_mac[MAC_ADDRESS_SIZE], peer_mac[MAC_ADDRESS_SIZE];
 static bool have_peer;
 static uint8_t round_num;
 static uint8_t restart_resends;
 static uint32_t ticks_since_rx;
 static int16_t last_remote_health;
 
+/* LCD printing variables */
 static rect_t prev_box[MAX_TOTAL_PLAYERS];
 static int16_t shown_hp[MAX_TOTAL_PLAYERS];
 static bool full_refresh = true;
 static bool waiting_prev;
 
+/* Reads buttons and returns updated variables */
 static player_input_t read_local_input(void){
 	player_input_t in = {0};
 	int32_t dx, dy;
 	joy_get_displacement(&dx, &dy);
 	if (dx > JOY_DEADZONE_GAME) {
-		in.move = 1;
+		in.move = LEFT_MOVEMENT;
 	}
 	if (dx < -JOY_DEADZONE_GAME) {
-		in.move = -1;
+		in.move = RIGHT_MOVEMENT;
 	}
 	in.jump = !pin_get_level(HW_BTN_A);
 	in.punch = !pin_get_level(HW_BTN_B);
 	return in;
 }
 
+/* Sends relevant variables to remote player */
 static void send_packet(uint8_t type) {
 	packet_t packet = { .magic = GAME_MAGIC, .type = type, .round = round_num };
 	memcpy(packet.mac, my_mac, sizeof(my_mac));
@@ -83,17 +98,18 @@ static void send_packet(uint8_t type) {
 	com_write(&packet, sizeof(packet));
 }
 
+/* Receives relevant variables from remote player */
 static void receive_all(void) {
 	packet_t packet;
 	while (com_read(&packet, sizeof(packet)) == (int32_t)sizeof(packet)) {
-		if (packet.magic != GAME_MAGIC || memcmp(packet.mac, my_mac, 6) == 0) {
+		if (packet.magic != GAME_MAGIC || memcmp(packet.mac, my_mac, MAC_ADDRESS_SIZE) == 0) {
 			continue;
 		}
 
 		if (!have_peer) {
-			memcpy(peer_mac, packet.mac, 6);
+			memcpy(peer_mac, packet.mac, MAC_ADDRESS_SIZE);
 			have_peer = true;
-		} else if (memcmp(packet.mac, peer_mac, 6) != 0) {
+		} else if (memcmp(packet.mac, peer_mac, MAC_ADDRESS_SIZE) != 0) {
 			continue;
 		}
 
@@ -111,6 +127,7 @@ static void receive_all(void) {
 	}
 }
 
+/* Resends connection request and updates variables */
 static void resend_restart(void) {
 	if (restart_resends) {
 		send_packet(MSG_RESTART);
@@ -118,6 +135,7 @@ static void resend_restart(void) {
 	}
 }
 
+/* Updates local hit variables and checks for hit */
 static void check_hit_on_local(void) {
 	if (!player_is_punching(remote)) {
 		remote_punch_latched = false;
@@ -132,14 +150,22 @@ static void check_hit_on_local(void) {
 	}
 }
 
-static void flush(rect_t r) { lcd_writeRect(r.x, r.y, r.w, r.h); }
+/* Flushes current lcd frame buffer */
+static void flush(rect_t r) { 
+	lcd_writeRect(r.x, r.y, r.w, r.h); 
+}
 
+/* Draws full frame, player hp, and players */
 static void draw_frame(bool waiting) {
 	lcd_fillScreen(COLOR_BACKGROUND);
-	for (int i = 0; i < MAX_TOTAL_PLAYERS; i++) player_draw(&players[i]);
-	lcd_fillRect(5, 5, players[0].health, 6, COLOR_PLAYER_1);
-	lcd_fillRect(LCD_W - 5 - players[1].health, 5, players[1].health, 6, COLOR_PLAYER_2);
-	if (waiting) lcd_drawString(LCD_W / 2 - 60, 20, "Waiting for opponent", COLOR_STRING);
+	for (int i = 0; i < MAX_TOTAL_PLAYERS; i++) {
+		player_draw(&players[i]);
+	}
+	lcd_fillRect(PLAYER_1_HEALTH_BAR_X, PLAYER_1_HEALTH_BAR_Y, players[0].health, HEALTH_BAR_HEIGHT, COLOR_PLAYER_1);
+	lcd_fillRect(PLAYER_2_HEALTH_BAR_X - players[1].health, HEALTH_BAR_Y, players[1].health, HEALTH_BAR_HEIGHT, COLOR_PLAYER_2);
+	if (waiting) {
+		lcd_drawString(WAITING_TEXT_X, WAITING_TEXT_Y, "Waiting for opponent", COLOR_STRING);
+	}
 
 	if (full_refresh) {
 		lcd_writeFrame();
@@ -152,19 +178,21 @@ static void draw_frame(bool waiting) {
 			flush(player_get_sprite_rect(&players[i]));
 		}
 		if (players[0].health != shown_hp[0]) {
-			lcd_writeRect(5, 5, PLAYER_HEALTH, 6);
+			lcd_writeRect(PLAYER_1_HEALTH_BAR_X, HEALTH_BAR_Y, PLAYER_HEALTH, HEALTH_BAR_HEIGHT);
 			shown_hp[0] = players[0].health;
 		}
 		if (players[1].health != shown_hp[1]) {
-			lcd_writeRect(LCD_W - 5 - PLAYER_HEALTH, 5, PLAYER_HEALTH, 6);
+			lcd_writeRect(PLAYER_2_HEALTH_BAR_X - PLAYER_HEALTH, HEALTH_BAR_Y, PLAYER_HEALTH, HEALTH_BAR_HEIGHT);
 			shown_hp[1] = players[1].health;
 		}
 		if (waiting || waiting_prev) {        
-			lcd_writeRect(LCD_W / 2 - 60, 20, 130, LCD_CHAR_H);
+			lcd_writeRect(WAITING_TEXT_X, WAITING_TEXT_Y, WAITING_TEXT_WIDTH, LCD_CHAR_H);
 		}
 	}
 	waiting_prev = waiting;
-	for (int i = 0; i < MAX_TOTAL_PLAYERS; i++) prev_box[i] = player_get_sprite_rect(&players[i]);
+	for (int i = 0; i < MAX_TOTAL_PLAYERS; i++) {
+		prev_box[i] = player_get_sprite_rect(&players[i]);
+	}
 }
 
 
@@ -230,7 +258,7 @@ void game_tick(void) {
         case init_st:
             break;
         case handshake_st:
-            lcd_drawString(LCD_W / 2 - 57, LCD_H / 2, "Finding opponent...", COLOR_STRING);
+            lcd_drawString(HANDSHAKE_TEXT_X, HANDSHAKE_TEXT_Y, "Finding opponent...", COLOR_STRING);
             break;
         case new_game_st: {
             for (int i = 0; i < MAX_TOTAL_PLAYERS; i++) {
@@ -263,9 +291,8 @@ void game_tick(void) {
             break;
         }
         case game_over_st:
-            lcd_drawString(LCD_W / 2 - 40, LCD_H / 2,
-                           player_is_downed(&players[0]) ? "P2 wins!" : "P1 wins!", COLOR_STRING);
-            lcd_drawString(LCD_W / 2 - 60, LCD_H / 2 + 16, "Press START", COLOR_STRING);
+            lcd_drawString(GAME_OVER_TEXT_X, GAME_OVER_TEXT_Y, player_is_downed(&players[0]) ? "P2 wins!" : "P1 wins!", COLOR_STRING);
+            lcd_drawString(WAITING_TEXT_X, RESTART_TEXT_Y, "Press START", COLOR_STRING);
             break;
         case wait_restart_st:
             send_packet(MSG_STATE);   // keeps re-sending the final "downed" state so the winner can't miss it

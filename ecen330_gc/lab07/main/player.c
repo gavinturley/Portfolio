@@ -28,7 +28,7 @@ void player_init(player_t *player, player_num_t player_number){
     player->player_num = player_number;
     player->movementState = standing_st;
     player->fightingState = idle_st;
-    player->direction = (player_number == player_1) ? 1 : -1;
+    player->direction = (player_number == player_1) ? RIGHT_MOVEMENT : LEFT_MOVEMENT;
     player->moving = false;
     player->color = (player_number == player_1) ? COLOR_PLAYER_1 : COLOR_PLAYER_2;
     player->jump_tick = 0;
@@ -51,6 +51,7 @@ void player_init(player_t *player, player_num_t player_number){
 
 /******************** Helper functions ********************/
 
+/* Clamps movement to dimentions of the screen */
 static void clamp_movement(player_t *player) {
     if (player->x_current > PLAYER_RIGHT_BOUND) {
         player->x_current = PLAYER_RIGHT_BOUND;
@@ -60,6 +61,7 @@ static void clamp_movement(player_t *player) {
     }
 }
 
+/* Updates movement variables and direction */
 static void check_movement(player_t *player, const player_input_t *input) {
     player->moving = (input->move != 0);
     if (player->moving) {
@@ -67,6 +69,7 @@ static void check_movement(player_t *player, const player_input_t *input) {
     }
 }
 
+/* Returns true if player is being knocked back or knocked out */
 static bool check_knocked(player_t *player) {
     if (player->knocked_out) {
         player->movementState = knocked_out_st;
@@ -84,16 +87,19 @@ static bool check_knocked(player_t *player) {
 
 /******************** Hit handling ********************/
 
+/* Knocks out player and updates necessary variables */
 void player_knock_me_out(player_t *player, int8_t dir) {
     player->knocked_out = true;
     player->knock_dir = dir;
 }
 
+/* Knocks back player and updates necessary variables */
 void player_knock_me_back(player_t *player, int8_t dir) {
     player->knockback = true;
     player->knock_dir = dir;
 }
 
+/* Calculates damage and knocked state for a player */
 void player_take_hit(player_t *victim, const player_t *attacker) {
     int16_t dmg = PUNCH_DAMAGE + (PUNCH_DAMAGE * attacker->punch_combo) / 2;
     victim->health -= dmg;
@@ -107,7 +113,7 @@ void player_take_hit(player_t *victim, const player_t *attacker) {
 
 /******************** Player Movement State Machine ********************/
 
-/* Tick the state machine for a player. */
+/* State machine for player movement */
 void player_movement_tick(player_t *player, const player_input_t *in) {
     /* Transitions */
     switch (player->movementState) {
@@ -204,7 +210,7 @@ void player_movement_tick(player_t *player, const player_input_t *in) {
     }
 }
 
-/******************** Player Movement State Machine ********************/
+/******************** Player Fighting State Machine ********************/
 
 static void cancel_punch(player_t *player) {
     player->fightingState = idle_st;
@@ -212,6 +218,7 @@ static void cancel_punch(player_t *player) {
     player->punch_cooldown = 0;
 }
 
+/* State machine for player fighting */
 void player_fighting_tick(player_t *player, const player_input_t *in) {
     bool knocked = player->knocked_out || player->knockback;
 
@@ -286,6 +293,7 @@ void player_fighting_tick(player_t *player, const player_input_t *in) {
     }
 }
 
+/* Calls movement then fighting state machines */
 void player_tick(player_t *player, const player_input_t *in) {
     player_movement_tick(player, in);
     player_fighting_tick(player, in);
@@ -297,12 +305,17 @@ void player_tick(player_t *player, const player_input_t *in) {
 
 /* Gets coords of current player sprite */
 rect_t player_get_sprite_rect(const player_t *player) {
-    return (rect_t){ player->x_current - SPRITE_ANCHOR_X - 2, player->y_current - SPRITE_H - 2, SPRITE_W + 4, SPRITE_H + 4 };
+    return (rect_t) {
+        player->x_current - SPRITE_ANCHOR_X - SPRITE_RECT_PADDING,
+        player->y_current - SPRITE_H - SPRITE_RECT_PADDING,
+        SPRITE_W + SPRITE_RECT_EXTRA_SIZE,
+        SPRITE_H + SPRITE_RECT_EXTRA_SIZE
+    };
 }
 
 /* Frame counter to sync remote and local */
 static uint8_t loop_frame(uint8_t n, uint32_t ms_per_frame) {
-    return (uint8_t)((esp_timer_get_time() / 1000 / ms_per_frame) % n);
+    return (uint8_t)((esp_timer_get_time() / S_TO_MS_DIVIDER / ms_per_frame) % n);
 }
 
 /* Map a progress counter (1..len) onto frames 0..frames-1 */
@@ -313,42 +326,44 @@ static uint8_t scale_frame(uint8_t tick, uint8_t len, uint8_t frames) {
 }
 
 /* Chooses which sprite to show */
-static const uint8_t *pick_sprite(const player_t *p) {
+static const uint8_t *pick_sprite(const player_t *player) {
     /* Hit reactions win over everything else */
-    switch (p->movementState) {
+    switch (player->movementState) {
         case knocked_back_st:
-            return hurt_sprites[scale_frame(p->knockback_tick, KNOCKBACK_LEN, HURT_FRAMES)];
+            return hurt_sprites[scale_frame(player->knockback_tick, KNOCKBACK_LEN, HURT_FRAMES)];
         case knocked_out_st:
-            return death_sprites[scale_frame(p->knocked_out_tick, KNOCKOUT_LEN, DEATH_FRAMES)];
+            return death_sprites[scale_frame(player->knocked_out_tick, KNOCKOUT_LEN, DEATH_FRAMES)];
         case downed_st:
             return death_sprites[DEATH_FRAMES - 1];
         default:
             break;
     }
 
-    /* Punch (also while running/jumping): 0-2 extending, 3 active, 4-6 retracting */
-    switch (p->fightingState) {
+    /* Punch (also while running/jumping) */
+    switch (player->fightingState) {
         case punch_extending_st: {
-            int i = (p->punch_offset * 3) / PUNCH_MAX_DISTANCE;
-            return punch_sprites[i > 2 ? 2 : i];
+            int i = (player->punch_offset * PUNCH_FRAMES_PER_STAGE) / PUNCH_MAX_DISTANCE;
+            return punch_sprites[i > PUNCH_FRAME_MAX_INDEX ? PUNCH_EXTENDING_LAST_FRAME : i];
         }
         case punch_active_st:
-            return punch_sprites[3];
+            return punch_sprites[PUNCH_ACTIVE_FRAME];
         case punch_retracting_st: {
-            int i = (p->punch_offset * 3) / PUNCH_MAX_DISTANCE;
-            return punch_sprites[6 - (i > 2 ? 2 : i)];
+            int i = (player->punch_offset * PUNCH_FRAMES_PER_STAGE) / PUNCH_MAX_DISTANCE;
+            return punch_sprites[PUNCH_RETRACTING_LAST_FRAME - (i > PUNCH_FRAME_MAX_INDEX ? PUNCH_FRAME_MAX_INDEX : i)];
         }
         default:
             break;
     }
 
-    if (p->movementState == jumping_st) {
-        return jump_sprites[scale_frame(p->jump_tick, JUMP_LEN, JUMP_FRAMES)];
+    if (player->movementState == jumping_st) {
+        return jump_sprites[scale_frame(player->jump_tick, JUMP_LEN, JUMP_FRAMES)];
     }
-    if (p->movementState == running_st) {
+
+    if (player->movementState == running_st) {
         return run_sprites[loop_frame(RUN_FRAMES, ANIM_MS)];
     }
-    return idle_sprites[loop_frame(IDLE_FRAMES, 2 * ANIM_MS)];
+
+    return idle_sprites[loop_frame(IDLE_FRAMES, IDLE_ANIM_SPEED_MULTIPLIER * ANIM_MS)];
 }
 
 /* Buffer to store flipped array */
@@ -356,9 +371,12 @@ static uint8_t flip_buf[SPRITE_H * SPRITE_ROW_BYTES];
 
 /* Reverses bits in a buffer */
 static uint8_t reverse_bits(uint8_t b) {
-    b = (b & 0xF0) >> 4 | (b & 0x0F) << 4;
-    b = (b & 0xCC) >> 2 | (b & 0x33) << 2;
-    b = (b & 0xAA) >> 1 | (b & 0x55) << 1;
+    b = ((b & NIBBLE_HIGH_MASK) >> NIBBLE_SHIFT) | ((b & NIBBLE_LOW_MASK) << NIBBLE_SHIFT);
+
+    b = ((b & TWO_BIT_HIGH_MASK) >> TWO_BIT_SHIFT) | ((b & TWO_BIT_LOW_MASK) << TWO_BIT_SHIFT);
+
+    b = ((b & ONE_BIT_HIGH_MASK) >> ONE_BIT_SHIFT) | ((b & ONE_BIT_LOW_MASK) << ONE_BIT_SHIFT);
+
     return b;
 }
 
@@ -381,25 +399,21 @@ void player_draw(const player_t *player) {
     /* Face the way the punch hitbox faces while punching, else move direction */
     int8_t facing = (player->fightingState != idle_st) ? player->punch_dir : player->direction;
 
-    draw_sprite(pick_sprite(player),
-                player->x_current - SPRITE_ANCHOR_X,   /* anchor column = x_current */
-                player->y_current - SPRITE_H,          /* last row      = y_current */
-                facing < 0, player->color);
+    draw_sprite(pick_sprite(player), player->x_current - SPRITE_ANCHOR_X, player->y_current - SPRITE_H, facing < 0, player->color);
 
 #if DEBUG_HITBOXES
     player_draw_debug(player);
 #endif
 }
 
+/* Draws debug boxes around player */
 void player_draw_debug(const player_t *player) {
     /* Sprite canvas (checks the anchor / alignment) */
-    lcd_drawRect(player->x_current - SPRITE_ANCHOR_X, player->y_current - SPRITE_H,
-                 SPRITE_W, SPRITE_H, COLOR_DEBUG_SPRITE_BOX);
+    lcd_drawRect(player->x_current - SPRITE_ANCHOR_X, player->y_current - SPRITE_H, SPRITE_W, SPRITE_H, COLOR_DEBUG_SPRITE_BOX);
 
     /* Body hitbox */
     if (player->movementState == downed_st) {
-        lcd_drawRect(player->x_current - PLAYER_HEIGHT_OFFSET, player->y_current - PLAYER_WIDTH,
-                     PLAYER_HEIGHT, PLAYER_WIDTH, COLOR_DEBUG_BODY_HITBOX);
+        lcd_drawRect(player->x_current - PLAYER_HEIGHT_OFFSET, player->y_current - PLAYER_WIDTH, PLAYER_HEIGHT, PLAYER_WIDTH, COLOR_DEBUG_BODY_HITBOX);
     } else {
         rect_t b = player_get_body_rect(player);
         lcd_drawRect(b.x, b.y, b.w, b.h, COLOR_DEBUG_BODY_HITBOX);
@@ -408,18 +422,18 @@ void player_draw_debug(const player_t *player) {
     /* Punch hitbox: yellow while throwing, green while it can actually hit */
     if (player->fightingState != idle_st) {
         rect_t fist = player_get_punch_rect(player);
-        color_t c = (player->fightingState == punch_active_st)
-                        ? COLOR_DEBUG_ACTIVE_PUNCH_HITBOX : COLOR_DEBUG_THROWING_PUNCH_HITBOX;
+        color_t c = (player->fightingState == punch_active_st) ? COLOR_DEBUG_ACTIVE_PUNCH_HITBOX : COLOR_DEBUG_THROWING_PUNCH_HITBOX;
         lcd_fillRect(fist.x, fist.y, fist.w, fist.h, c);
     }
 
-    /* Origin marker: (x_current, y_current) = feet centre */
-    lcd_fillRect(player->x_current - 2, player->y_current - 1, 5, 1, WHITE);
-    lcd_fillRect(player->x_current,     player->y_current - 3, 1, 5, WHITE);
+    /* Origin marker: (x_current, y_current) = feet centered */
+    lcd_fillRect(player->x_current - PLAYER_ORIGIN_OFFSET_X, player->y_current - PLAYER_ORIGIN_OFFSET_Y, PLAYER_ORIGIN_W, PLAYER_ORIGIN_H, WHITE);
+    lcd_fillRect(player->x_current, player->y_current - PLAYER_ORIGIN_2_OFFSET_Y, PLAYER_ORIGIN_H, PLAYER_ORIGIN_W, WHITE);
 }
 
 /******************** Network between controllers ********************/
 
+/* Updates outbound net variables */
 void player_pack_net(const player_t *player, player_net_t *out) {
     out->x = player->x_current;
     out->y = player->y_current;
@@ -436,6 +450,7 @@ void player_pack_net(const player_t *player, player_net_t *out) {
     out->punch_combo = player->punch_combo;
 }
 
+/* Takes in remote net variables */
 void player_apply_net(player_t *player, const player_net_t *in) {
     player->x_current = in->x;
     player->y_current = in->y;
@@ -454,54 +469,60 @@ void player_apply_net(player_t *player, const player_net_t *in) {
 
 /******************** Player Status Functions ********************/
 
+/* Returns player x, y coordinates */
 void player_get_pos(const player_t *player, coord_t *x, coord_t *y) { 
     *x = player->x_current; 
     *y = player->y_current; 
 }
 
+/* Returns player number (1 or 2) */
 player_num_t player_get_number(const player_t *player) { 
     return player->player_num; 
 }
 
+/* Returns player color */
 color_t player_get_color(const player_t *player) { 
     return player->color; 
 }
 
+/* Returns fighting state */
 int8_t player_get_fighting_state(const player_t *player) { 
     return player->fightingState; 
 }
 
+/* Returns movement state */
 int8_t player_get_movement_state(const player_t *player) { 
     return player->movementState; 
 }
 
+/* Returns true if player is currently punching */
 bool player_is_punching(const player_t *player) { 
     return player->fightingState == punch_active_st; 
 }
 
+/* Returns true if player is downed */
 bool player_is_downed(const player_t *player) { 
     return player->movementState == downed_st; 
 }
 
+/* Returns true if player is down or in a knockback state */
 bool player_is_invincible(const player_t *player) {
-    return player->knockback || player->knocked_out ||
-           player->movementState == knocked_back_st ||
-           player->movementState == knocked_out_st ||
-           player->movementState == downed_st;
+    return player->knockback || player->knocked_out || player->movementState == knocked_back_st || player->movementState == knocked_out_st || player->movementState == downed_st;
 }
 
+/* Returns x, y, width, and height of player */
 rect_t player_get_body_rect(const player_t *player) {
-    return (rect_t){ player->x_current - PLAYER_WIDTH_OFFSET,
-                     player->y_current - PLAYER_HEIGHT,
-                     PLAYER_WIDTH, PLAYER_HEIGHT };
+    return (rect_t){ player->x_current - PLAYER_WIDTH_OFFSET, player->y_current - PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT };
 }
 
+/* Returns x, y, width, and height of the player's punch */
 rect_t player_get_punch_rect(const player_t *player) {
     coord_t reach = PLAYER_WIDTH_OFFSET + player->punch_offset;
     coord_t x = (player->punch_dir > 0) ? player->x_current + reach - PUNCH_HITBOX_WIDTH : player->x_current - reach;
     return (rect_t){ x, player->y_current - PUNCH_Y - PUNCH_HITBOX_HEIGHT, PUNCH_HITBOX_WIDTH, PUNCH_HITBOX_HEIGHT };
 }
 
+/* Returns true if hitboxes overlap */
 bool rects_overlap(rect_t a, rect_t b) {
     return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }

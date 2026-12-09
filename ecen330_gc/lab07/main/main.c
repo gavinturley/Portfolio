@@ -30,10 +30,12 @@ static const char *TAG = "lab07";
         ret_val;                                                \
     })
 
+/* Tick variables */
 static volatile uint32_t ticks_run;
 static volatile uint32_t ticks_missed;
 static volatile uint64_t tmax_us;
 
+/* Initializes all hw buttons */
 static void init_buttons(void) {
 	const int buttons[] = { HW_BTN_A, HW_BTN_B, HW_BTN_MENU, HW_BTN_OPTION, HW_BTN_SELECT, HW_BTN_START };
 	for (int i = 0; i < (int)(sizeof(buttons) / sizeof(buttons[0])); i++) {
@@ -42,6 +44,7 @@ static void init_buttons(void) {
 	}
 }
 
+/* Instance of a game task using FreeRTOS */
 static void game_task(void *arg) {
 	TaskHandle_t parent = (TaskHandle_t)arg;
 	const TickType_t period = pdMS_TO_TICKS(PER_MS);
