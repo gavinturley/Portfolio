@@ -56,6 +56,7 @@ typedef struct __attribute__((packed)) player_net_t {
 	uint8_t knockback_tick;
 	uint8_t knocked_out_tick;
 	uint8_t punch_tick;
+	uint8_t punch_combo;
 } player_net_t;
 
 // This struct contains all information about a player.
@@ -89,6 +90,8 @@ typedef struct player_t{
 	int16_t punch_offset;	
 	int8_t punch_dir;
 	uint32_t punch_cooldown;
+	uint8_t punch_combo;
+	uint8_t combo_timer;
 
 	// Flags to indicate player knock
 	bool knockback;
@@ -105,6 +108,9 @@ void player_init(player_t *player, player_num_t player_number);
 void player_tick(player_t *player, const player_input_t *in);
 void player_movement_tick(player_t *player, const player_input_t *in);
 void player_fighting_tick(player_t *player, const player_input_t *in);
+
+/* Gets coords of current player sprite */
+rect_t player_get_sprite_rect(const player_t *player);
 void player_draw(const player_t *player);
 void player_draw_debug(const player_t *player);
 

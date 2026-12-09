@@ -52,6 +52,12 @@ static bool have_peer;
 static uint8_t round_num;
 static uint8_t restart_resends;
 static uint32_t ticks_since_rx;
+static int16_t last_remote_health;
+
+static rect_t prev_box[MAX_TOTAL_PLAYERS];
+static int16_t shown_hp[MAX_TOTAL_PLAYERS];
+static bool full_refresh = true;
+static bool waiting_prev;
 
 static player_input_t read_local_input(void){
 	player_input_t in = {0};
@@ -126,13 +132,39 @@ static void check_hit_on_local(void) {
 	}
 }
 
-static void draw_frame(void) {
+static void flush(rect_t r) { lcd_writeRect(r.x, r.y, r.w, r.h); }
+
+static void draw_frame(bool waiting) {
 	lcd_fillScreen(COLOR_BACKGROUND);
-	for (int i = 0; i < MAX_TOTAL_PLAYERS; i++) {
-		player_draw(&players[i]);
+	for (int i = 0; i < MAX_TOTAL_PLAYERS; i++) player_draw(&players[i]);
+	lcd_fillRect(5, 5, players[0].health, 6, COLOR_PLAYER_1);
+	lcd_fillRect(LCD_W - 5 - players[1].health, 5, players[1].health, 6, COLOR_PLAYER_2);
+	if (waiting) lcd_drawString(LCD_W / 2 - 60, 20, "Waiting for opponent", COLOR_STRING);
+
+	if (full_refresh) {
+		lcd_writeFrame();
+		full_refresh = false;
+		shown_hp[0] = players[0].health;
+		shown_hp[1] = players[1].health;
+	} else {
+		for (int i = 0; i < MAX_TOTAL_PLAYERS; i++) {
+			flush(prev_box[i]);                     
+			flush(player_get_sprite_rect(&players[i]));
+		}
+		if (players[0].health != shown_hp[0]) {
+			lcd_writeRect(5, 5, PLAYER_HEALTH, 6);
+			shown_hp[0] = players[0].health;
+		}
+		if (players[1].health != shown_hp[1]) {
+			lcd_writeRect(LCD_W - 5 - PLAYER_HEALTH, 5, PLAYER_HEALTH, 6);
+			shown_hp[1] = players[1].health;
+		}
+		if (waiting || waiting_prev) {        
+			lcd_writeRect(LCD_W / 2 - 60, 20, 130, LCD_CHAR_H);
+		}
 	}
-    lcd_fillRect(5, 5, players[0].health, 6, COLOR_PLAYER_1);
-    lcd_fillRect(LCD_W - 5 - players[1].health, 5, players[1].health, 6, COLOR_PLAYER_2);
+	waiting_prev = waiting;
+	for (int i = 0; i < MAX_TOTAL_PLAYERS; i++) prev_box[i] = player_get_sprite_rect(&players[i]);
 }
 
 
@@ -181,7 +213,7 @@ void game_tick(void) {
         case wait_restart_st:
             receive_all();
             if (!pin_get_level(HW_BTN_START)) {
-                round_num++;                    // new round invalidates stale packets
+                round_num++;                 
                 restart_resends = RESTART_RESENDS;
                 current_st = new_game_st;
             } else if (restart_requested) {
@@ -207,23 +239,27 @@ void game_tick(void) {
             remote_punch_latched = false;
             restart_requested = false;
             ticks_since_rx = 0;
+            full_refresh = true; 
 
             packet_t junk;
             while (com_read(&junk, sizeof(junk)) > 0) {}
             resend_restart();
+            last_remote_health = PLAYER_HEALTH;
             break;
         }
         case play_st: {
             player_input_t in = read_local_input();
             player_tick(local, &in);
             receive_all();
+            if (remote->health < last_remote_health && local->punch_combo < PUNCH_COMBO_MAX) {
+                local->punch_combo++;
+                local->combo_timer = PUNCH_COMBO_WINDOW_TICKS;
+            }
+            last_remote_health = remote->health;
             check_hit_on_local();
             resend_restart();
             send_packet(MSG_STATE);
-            draw_frame();
-            if (++ticks_since_rx > PEER_TIMEOUT_TICKS) {
-                lcd_drawString(LCD_W / 2 - 60, 20, "Waiting for opponent", COLOR_STRING);
-            }
+            draw_frame(++ticks_since_rx > PEER_TIMEOUT_TICKS);
             break;
         }
         case game_over_st:
@@ -237,4 +273,10 @@ void game_tick(void) {
         default:
             break;
     }
+
+    static game_st_t last_pushed = (game_st_t)-1;
+    if (current_st != play_st && current_st != last_pushed) {
+        lcd_writeFrame();
+    }
+    last_pushed = current_st;
 }

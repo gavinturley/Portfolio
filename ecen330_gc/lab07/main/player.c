@@ -15,9 +15,9 @@ static const int8_t JUMP_OFFSET[] = {0, 16, 30, 40, 40, 30, 16, 0};
 #define JUMP_LEN ((int)(sizeof(JUMP_OFFSET)/sizeof(JUMP_OFFSET[0])))
 
 #ifndef KNOCKBACK_LEN
-static const int8_t KNOCKBACK_OFFSET[] = {0, 4, 8, 10, 10, 8, 6, 4, 2, 0};
+static const int8_t KNOCKBACK_OFFSET[] = {0, 8, 16, 20, 20, 16, 12, 8, 4, 0};
 #define KNOCKBACK_LEN ((int)(sizeof(KNOCKBACK_OFFSET)/sizeof(KNOCKBACK_OFFSET[0])))
-static const int8_t KNOCKOUT_OFFSET[] = {0, 6, 11, 14, 15, 14, 11, 8, 5, 3, 1, 0, 0, 0};
+static const int8_t KNOCKOUT_OFFSET[] = {0, 10, 24, 30, 32, 30, 24, 18, 10, 4, 0, 2, 2, 0};
 #define KNOCKOUT_LEN ((int)(sizeof(KNOCKOUT_OFFSET)/sizeof(KNOCKOUT_OFFSET[0])))
 #endif
 
@@ -40,6 +40,9 @@ void player_init(player_t *player, player_num_t player_number){
     player->punch_offset = 0;
     player->punch_dir = player->direction;
     player->punch_cooldown = 0;
+    player->punch_cooldown = 0;
+    player->punch_combo = 0;
+    player->combo_timer = 0;
     player->knockback = false;
     player->knocked_out = false;
     player->knock_dir = 0;
@@ -92,7 +95,8 @@ void player_knock_me_back(player_t *player, int8_t dir) {
 }
 
 void player_take_hit(player_t *victim, const player_t *attacker) {
-    victim->health -= PUNCH_DAMAGE;
+    int16_t dmg = PUNCH_DAMAGE + (PUNCH_DAMAGE * attacker->punch_combo) / 2;
+    victim->health -= dmg;
     if (victim->health <= 0) {
         victim->health = 0;
         player_knock_me_out(victim, attacker->punch_dir);
@@ -186,6 +190,7 @@ void player_movement_tick(player_t *player, const player_input_t *in) {
             }
             player->x_current += player->knock_dir * PLAYER_KNOCK_DISTANCE_PER_TICK;
             clamp_movement(player);
+            player->punch_combo = 0;
             break;
         case knocked_out_st:
             if (player->knocked_out_tick < KNOCKOUT_LEN) {
@@ -209,6 +214,10 @@ static void cancel_punch(player_t *player) {
 
 void player_fighting_tick(player_t *player, const player_input_t *in) {
     bool knocked = player->knocked_out || player->knockback;
+
+    if (player->combo_timer && --player->combo_timer == 0) {
+        player->punch_combo = 0;
+    }
 
     /* Transitions */
     switch (player->fightingState) {
@@ -285,6 +294,11 @@ void player_tick(player_t *player, const player_input_t *in) {
 /******************** Drawing ********************/
 
 #define ANIM_MS 100
+
+/* Gets coords of current player sprite */
+rect_t player_get_sprite_rect(const player_t *player) {
+    return (rect_t){ player->x_current - SPRITE_ANCHOR_X - 2, player->y_current - SPRITE_H - 2, SPRITE_W + 4, SPRITE_H + 4 };
+}
 
 /* Frame counter to sync remote and local */
 static uint8_t loop_frame(uint8_t n, uint32_t ms_per_frame) {
@@ -419,6 +433,7 @@ void player_pack_net(const player_t *player, player_net_t *out) {
     out->knockback_tick = (uint8_t)player->knockback_tick;
     out->knocked_out_tick = (uint8_t)player->knocked_out_tick;
     out->punch_tick = (uint8_t)player->punch_tick;
+    out->punch_combo = player->punch_combo;
 }
 
 void player_apply_net(player_t *player, const player_net_t *in) {
@@ -434,6 +449,7 @@ void player_apply_net(player_t *player, const player_net_t *in) {
     player->knockback_tick = in->knockback_tick;
     player->knocked_out_tick = in->knocked_out_tick;
     player->punch_tick = in->punch_tick;
+    player->punch_combo = in->punch_combo;
 }
 
 /******************** Player Status Functions ********************/

@@ -51,7 +51,6 @@ static void game_task(void *arg) {
 		uint64_t t1 = esp_timer_get_time();
 
 		game_tick();
-		lcd_writeFrame();
 
 		uint64_t dt = esp_timer_get_time() - t1;
 		if (dt > tmax_us) tmax_us = dt;
