@@ -62,4 +62,28 @@ idf.py flash monitor
 
 To escape the ESP monitor and return to the command prompt, type control-] (control key + right bracket).
 
+To add more games in the retro folder, follow these instructions:
+
+Run this command to start the process.
+bash
+cd ~/ecen330_gc
+. ./myidf_mac.sh
+cd rom_uploader
+idf.py set-target esp32
+idf.py -b 460800 flash monitor
+
+When the monitor says Ready:
+
+On your Mac, join the Wi-Fi network GameUploader (password games1234). You'll lose internet while connected, which is expected.
+Open http://192.168.4.1 in your browser.
+Choose your .nes files from ecen330_gc/retro/roms/nes (you can select them all), click Upload and wait for "Done".
+
+Then press Ctrl+] to exit the monitor and put Retro-Go back:
+
+bash
+cd ../retro
+esptool -b 460800 -c esp32 write-flash --flash-size detect 0x0 retro-go_1.38.1c_stem-con.img
+
+If the monitor shows an SD mount error instead of Ready, check that the card is fully seated. It may also need FAT32 formatting, which you can do on the lab computer tomorrow. The uploader won't format or erase the card itself.
+
 ```
