@@ -32,7 +32,6 @@ missile_t *plane_missile = missiles+CONFIG_MAX_ENEMY_MISSILES+
 uint16_t shots;
 uint16_t impacted;
 
-
 // Initialize the game control logic.
 // This function initializes all missiles, planes, stats, etc.
 void game_init(void)
@@ -70,8 +69,13 @@ void game_tick(void)
 		if (missile_is_idle(enemy_missiles+i))
 			missile_launch_enemy(enemy_missiles+i);
 
+
+	// Latch system to check for button presses between fires.
+	static int wasPressed = 0;            
+	int isPressed = (!pin_get_level(HW_BTN_A)); 
+
 	// M2: Check for button press. If so, launch a free player missile.
-	if (!pin_get_level(HW_BTN_A)) {
+	if (isPressed && !wasPressed) {
 		for (uint32_t i = 0; i < CONFIG_MAX_PLAYER_MISSILES; i++){
 			if (missile_is_idle(player_missiles+i)){
 				coord_t x;
@@ -84,6 +88,9 @@ void game_tick(void)
 			}
 		}
 	}
+
+	wasPressed = isPressed;              
+
 
 	// M2: Check for moving non-player missile collision with an explosion.
 	for (uint32_t i = 0; i < CONFIG_MAX_TOTAL_MISSILES; i++){
